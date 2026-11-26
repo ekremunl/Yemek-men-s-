@@ -8,7 +8,7 @@ import {
   PlannerMealKey,
   PlanSettings,
 } from '@/types';
-import { banReason, dayNumber, scheduleMonth } from './scheduler';
+import { banReason, dayNumber, isBannedCompanion, scheduleMonth } from './scheduler';
 
 export const MAIN_MEAL_KEYS: MainMealKey[] = ['lunch', 'dinner'];
 export const PLANNER_MEAL_KEYS: PlannerMealKey[] = ['lunch', 'dinner', 'snack'];
@@ -162,8 +162,9 @@ export function companionConflicts(
   if (!meal || !main?.bannedCompanions?.length) return [];
   return MEAL_COURSE_FIELDS.filter((f) => f !== 'mainCourse')
     .map((f) => meal[f])
-    .filter((id): id is string => Boolean(id) && main.bannedCompanions!.includes(id as string))
-    .map((itemId) => ({ mainId: main.id, itemId }));
+    .map((id) => (id ? itemById.get(id) : undefined))
+    .filter((item): item is FoodItem => Boolean(item) && isBannedCompanion(main, item as FoodItem, itemById))
+    .map((item) => ({ mainId: main.id, itemId: item.id }));
 }
 
 // ---------------------------------------------------------------------------
@@ -220,11 +221,11 @@ export function evaluateCandidates(
       violations[item.id] = reason.charAt(0).toLocaleUpperCase('tr-TR') + reason.slice(1);
     } else if (usedToday.has(item.id)) {
       violations[item.id] = 'Aynı gün başka bir öğünde zaten var';
-    } else if (field !== 'mainCourse' && mealMain?.bannedCompanions?.includes(item.id)) {
+    } else if (field !== 'mainCourse' && mealMain && isBannedCompanion(mealMain, item, byId)) {
       violations[item.id] = `${mealMain.name} yanında istenmiyor`;
     } else if (field === 'mainCourse') {
-      const clash = (item.bannedCompanions ?? []).find((id) => mealOthers.includes(id));
-      if (clash) violations[item.id] = `Bu öğündeki "${byId.get(clash)?.name ?? 'yemek'}" ile birlikte olmaz`;
+      const clash = mealOthers.map((id) => byId.get(id)).find((other) => other && isBannedCompanion(item, other, byId));
+      if (clash) violations[item.id] = `Bu öğündeki "${clash.name}" ile birlikte olmaz`;
     }
   });
 

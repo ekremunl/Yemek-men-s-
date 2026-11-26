@@ -90,6 +90,28 @@ export function banReason(item: FoodItem, date: string, settings: PlanSettings):
 }
 
 // ---------------------------------------------------------------------------
+// Eşlikçi yasağı ("yanında olmasın")
+// ---------------------------------------------------------------------------
+
+const normName = (name: string) => name.toLocaleLowerCase('tr-TR').trim().replace(/\s+/g, ' ');
+
+/**
+ * `item`, `main` ana yemeğinin yanına gelmemesi istenen yemeklerden biri mi?
+ * Yasak kimliğe bağlıdır; ancak havuzda aynı ad iki kategoride bulunabilir (ör. yan yemek \"Turşu\" ve tamamlayıcı \"Turşu\").
+ * Bu yüzden yasaklı yemekle AYNI ADI taşıyan kayıtlar da yasak sayılır.
+ */
+export function isBannedCompanion(main: FoodItem | undefined, item: FoodItem, byId: Map<string, FoodItem>): boolean {
+  const ids = main?.bannedCompanions;
+  if (!main || !ids?.length) return false;
+  if (ids.includes(item.id)) return true;
+  const name = normName(item.name);
+  return ids.some((id) => {
+    const banned = byId.get(id);
+    return banned !== undefined && banned.id !== item.id && normName(banned.name) === name;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Döngü (rotasyon) belleği
 // ---------------------------------------------------------------------------
 
@@ -345,6 +367,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
   // --- Yemek seçimi (gün gün) --------------------------------------------------
   let banRelaxed = 0;
   let companionRelaxed = 0;
+  const bannedPicked = new Set<string>();
   const outMenus: DailyMenu[] = [];
 
   monthDates.forEach((date) => {
@@ -359,14 +382,20 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     const menu = emptyMenu(date);
     const usedToday = new Set<string>();
 
-    /** `blocked`: bu öğünün ana yemeğinin yanına gelmesi istenmeyen yemekler. */
-    const choose = (candidates: FoodItem[], blocked?: Set<string>): FoodItem | undefined => {
+    /** `blocked`: bu öğünün ana yemeğinin yanına gelmesi istenmeyen yemekleri tanır (elle girilen yasak listesi). */
+    const choose = (candidates: FoodItem[], blocked?: (item: FoodItem) => boolean): FoodItem | undefined => {
       const free = candidates.filter((i) => !usedToday.has(i.id));
-      const fitting = blocked && blocked.size ? free.filter((i) => !blocked.has(i.id)) : free;
+      const fitting = blocked ? free.filter((i) => !blocked(i)) : free;
       const allowed = fitting.filter((i) => !banReason(i, date, settings));
       const spaced = allowed.filter((i) => !nearKept(i.id, date));
       const hit = rotation.pick(spaced.length ? spaced : allowed);
       if (hit) return hit;
+      // Yasaksız aday bu gün başka öğünde kullanıldığı için tükendiyse: aynı yemeği ikinci kez kullanmak, yasağı çiğnemekten iyidir.
+      if (blocked) {
+        const reuse = candidates.filter((i) => usedToday.has(i.id) && !blocked(i) && !banReason(i, date, settings));
+        const again = rotation.pick(reuse);
+        if (again) return again;
+      }
       // Her aday yasak ya da eşlikçi yasağındaysa: önce yalnızca gün yasağına uy, olmazsa hepsini yok say.
       const noCompanion = free.filter((i) => !banReason(i, date, settings));
       const second = rotation.pick(noCompanion);
@@ -384,7 +413,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
       const g = plan.get(`${date}|${slot}`);
       const anyGrouped = items.filter((i) => i.category === 'mainCourses' && i.group);
       const main = choose(g ? mainsByGroup(g) : []) ?? choose(anyGrouped);
-      const blocked = new Set(main?.bannedCompanions ?? []);
+      const blocked = main?.bannedCompanions?.length ? (i: FoodItem) => isBannedCompanion(main, i, byId) : undefined;
       if (main) {
         menu[slot].mainCourse = main.id;
         usedToday.add(main.id);
@@ -392,6 +421,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
       }
       COURSES.filter(([field]) => field !== 'mainCourse').forEach(([field, cat]) => {
         const chosen = choose(pool(cat), blocked);
+        if (chosen && main && blocked?.(chosen)) bannedPicked.add(`${main.name} → ${chosen.name}`);
         if (chosen) {
           menu[slot][field] = chosen.id;
           usedToday.add(chosen.id);
@@ -407,7 +437,10 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     outMenus.push(menu);
   });
 
-  if (companionRelaxed > 0) warnings.push(`${companionRelaxed} yemek yerinde "yanına gelmesin" yasağına uyacak aday kalmadı; yasak yok sayıldı. Havuzda ilgili kategoride daha fazla yemek olsun.`);
+  if (companionRelaxed > 0) {
+    const examples = Array.from(bannedPicked).slice(0, 4).join(', ');
+    warnings.push(`${companionRelaxed} yemek yerinde "yanına gelmesin" yasağına uyacak aday kalmadı; yasak yok sayıldı${examples ? ` (${examples})` : ''}. Havuzda ilgili kategoride daha fazla yemek olsun ya da o ana yemeğin yasak listesini daraltın.`);
+  }
   if (banRelaxed > 0) warnings.push(`${banRelaxed} yemek yeri için tüm adaylar yasaklıydı; yasak yok sayıldı. Yasak listelerini ya da havuzu gözden geçirin.`);
   return { menus: outMenus, warnings, seed };
 }
