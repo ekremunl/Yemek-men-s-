@@ -8,6 +8,7 @@ import {
 } from '@/types';
 import { inferMainGroup } from '@/lib/groups';
 import { emptyKitchenDay, normalizeKitchenDay } from '@/lib/kitchen';
+import { updateOrderItemAt } from '@/lib/order';
 import { SEED_DATA } from '@/lib/seedData';
 import { generateId, isSameWeek, MONTH_NAMES_TR, parseDate } from '@/lib/utils';
 import {
@@ -73,6 +74,8 @@ interface AppState {
   orderPool: string[];
   addOrderItems: (items: OrderItem[]) => void;
   removeOrderItem: (index: number) => void;
+  /** Sipariş kaleminin miktarını/birimini değiştirir (aynı ürün+birim varsa birleştirir). */
+  updateOrderItem: (index: number, patch: { qty?: number; unit?: string }) => void;
   clearOrder: () => void;
   addToOrderPool: (names: string[]) => void;
   removeFromOrderPool: (index: number) => void;
@@ -362,6 +365,8 @@ export const useAppStore = create<AppState>()(
         }),
 
       removeOrderItem: (index) => set((state) => ({ orderItems: state.orderItems.filter((_, i) => i !== index) })),
+
+      updateOrderItem: (index, patch) => set((state) => ({ orderItems: updateOrderItemAt(state.orderItems, index, patch) })),
 
       clearOrder: () => set({ orderItems: [] }),
 
