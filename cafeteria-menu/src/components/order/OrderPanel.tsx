@@ -1,7 +1,7 @@
 // src/components/order/OrderPanel.tsx
 'use client';
 import { useMemo, useState } from 'react';
-import { ChefHat, ClipboardList, Copy, Plus, Share2, Trash2, X } from 'lucide-react';
+import { Check, ChefHat, ClipboardList, Copy, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
 import { useAppStore } from '@/context/store';
 import { ORDER_UNITS } from '@/types';
 import { fmtOrderQty, orderToText } from '@/lib/order';
@@ -12,8 +12,8 @@ const field = 'min-w-0 bg-slate-800 border border-white/10 rounded-xl px-3 py-3 
 
 /** Haftalık sipariş: elle ürün gir ya da menüden hesapla; kopyala/paylaş. Liste kalıcıdır. */
 export default function OrderPanel() {
-  const { orderItems, orderPool, addOrderItems, removeOrderItem, clearOrder, removeFromOrderPool, addToast } = useAppStore((s) => ({
-    orderItems: s.orderItems, orderPool: s.orderPool, addOrderItems: s.addOrderItems, removeOrderItem: s.removeOrderItem,
+  const { orderItems, orderPool, addOrderItems, removeOrderItem, updateOrderItem, clearOrder, removeFromOrderPool, addToast } = useAppStore((s) => ({
+    orderItems: s.orderItems, orderPool: s.orderPool, addOrderItems: s.addOrderItems, removeOrderItem: s.removeOrderItem, updateOrderItem: s.updateOrderItem,
     clearOrder: s.clearOrder, removeFromOrderPool: s.removeFromOrderPool, addToast: s.addToast,
   }));
 
@@ -22,6 +22,19 @@ export default function OrderPanel() {
   const [unit, setUnit] = useState<string>('Adet');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showPool, setShowPool] = useState(false);
+
+  // Listedeki bir kalemin miktarını düzenleme (dokununca açılır)
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editQty, setEditQty] = useState('');
+  const [editUnit, setEditUnit] = useState<string>('Adet');
+  const startEdit = (i: number) => { setEditing(i); setEditQty(fmtOrderQty(orderItems[i].qty)); setEditUnit(orderItems[i].unit); };
+  const saveEdit = () => {
+    if (editing === null) return;
+    const n = parseFloat(editQty.replace(',', '.'));
+    if (!(n > 0)) return void addToast({ type: 'warning', title: 'Miktar gerekli', message: 'Sıfırdan büyük bir miktar girin.' });
+    updateOrderItem(editing, { qty: n, unit: editUnit });
+    setEditing(null);
+  };
 
   const suggestions = useMemo(() => {
     const q = name.trim().toLocaleLowerCase('tr-TR');
@@ -82,7 +95,7 @@ export default function OrderPanel() {
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-sm font-semibold text-white/70">Sipariş listesi <span className="text-white/40">({orderItems.length})</span></h3>
           {orderItems.length > 0 && (
-            <button type="button" onClick={() => window.confirm('Tüm sipariş silinsin mi?') && clearOrder()} className="min-h-[2.5rem] px-2 flex items-center gap-1 text-xs text-red-300/80"><Trash2 className="w-3.5 h-3.5" /> Temizle</button>
+            <button type="button" onClick={() => window.confirm('Tüm sipariş silinsin mi?') && (setEditing(null), clearOrder())} className="min-h-[2.5rem] px-2 flex items-center gap-1 text-xs text-red-300/80"><Trash2 className="w-3.5 h-3.5" /> Temizle</button>
           )}
         </div>
         {orderItems.length === 0 ? (
@@ -93,10 +106,32 @@ export default function OrderPanel() {
         ) : (
           <ul className="rounded-2xl border border-white/10 divide-y divide-white/5 overflow-hidden">
             {orderItems.map((o, i) => (
-              <li key={`${o.name}|${o.unit}`} className="flex items-center gap-2 pl-4 pr-1">
-                <span className="flex-1 min-w-0 truncate py-3 text-sm text-white/90">{o.name}</span>
-                <span className="text-sm font-semibold tabular-nums text-white shrink-0">{fmtOrderQty(o.qty)} {o.unit}</span>
-                <button type="button" aria-label={`${o.name} sil`} onClick={() => removeOrderItem(i)} className="w-11 h-11 flex items-center justify-center text-red-400/70"><X className="w-4 h-4" /></button>
+              <li key={`${o.name}|${o.unit}`} className="pl-4 pr-1">
+                {editing === i ? (
+                  <div className="py-3 pr-3 space-y-2">
+                    <p className="text-sm text-white/90 truncate">{o.name}</p>
+                    <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+                      <input autoFocus value={editQty} onChange={(e) => setEditQty(e.target.value)} inputMode="decimal" aria-label={`${o.name} miktarı`}
+                        onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }} className={field} />
+                      <select value={editUnit} onChange={(e) => setEditUnit(e.target.value)} aria-label="Birim" className={field}>
+                        {ORDER_UNITS.map((u) => <option key={u}>{u}</option>)}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={saveEdit} className="min-h-[2.75rem] flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold active:bg-emerald-500"><Check className="w-4 h-4" /> Kaydet</button>
+                      <button type="button" onClick={() => setEditing(null)} className="min-h-[2.75rem] rounded-xl bg-white/5 border border-white/10 text-white/70 text-sm font-semibold active:bg-white/15">İptal</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    <button type="button" aria-label={`${o.name} miktarını düzenle`} onClick={() => startEdit(i)} className="flex-1 min-w-0 flex items-center gap-2 text-left min-h-[3rem] active:bg-white/5">
+                      <span className="flex-1 min-w-0 truncate text-sm text-white/90">{o.name}</span>
+                      <span className="text-sm font-semibold tabular-nums text-white shrink-0">{fmtOrderQty(o.qty)} {o.unit}</span>
+                      <Pencil className="w-3.5 h-3.5 text-white/30 shrink-0" />
+                    </button>
+                    <button type="button" aria-label={`${o.name} sil`} onClick={() => { setEditing(null); removeOrderItem(i); }} className="w-11 h-11 flex items-center justify-center text-red-400/70"><X className="w-4 h-4" /></button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
