@@ -24,3 +24,25 @@ export function orderToText(items: OrderItem[], date = new Date()): string {
   const rule = '─'.repeat(32);
   return `HAFTALIK SİPARİŞ\n${dateStr}\n${rule}\n${lines.join('\n')}\n${rule}\nToplam: ${items.length} ürün`;
 }
+
+/**
+ * Listedeki `index`. kalemin miktarını ve/veya birimini değiştirir; yeni bir liste döner (girdi değişmez).
+ * - Geçersiz miktar (≤ 0, sayı değil) ya da geçersiz indeks: liste aynen döner.
+ * - Miktar 2 ondalığa yuvarlanır.
+ * - Birim değişince aynı ürün + birim zaten listedeyse iki kalem birleşir (miktarlar toplanır).
+ */
+export function updateOrderItemAt(items: OrderItem[], index: number, patch: { qty?: number; unit?: string }): OrderItem[] {
+  const current = items[index];
+  if (!current) return items;
+  const qty = patch.qty === undefined ? current.qty : Math.round(patch.qty * 100) / 100;
+  if (!Number.isFinite(qty) || qty <= 0) return items;
+  const unit = patch.unit ?? current.unit;
+  const same = (a: OrderItem) => a.name.toLocaleLowerCase('tr-TR') === current.name.toLocaleLowerCase('tr-TR') && a.unit === unit;
+  const twin = items.findIndex((o, i) => i !== index && same(o));
+  if (twin >= 0) {
+    return items
+      .map((o, i) => (i === twin ? { ...o, qty: Math.round((o.qty + qty) * 100) / 100 } : o))
+      .filter((_, i) => i !== index);
+  }
+  return items.map((o, i) => (i === index ? { ...o, qty, unit } : o));
+}
