@@ -105,7 +105,7 @@ export async function buildMonthPdf(
 
 export interface DayReportData {
   dateLabel: string;
-  headcounts: { lunch: number; dinner: number };
+  headcounts: { lunch: number; dinner: number; snack?: number };
   summary: { label: string; names: string[] }[];
   cards: { label: string; rows: { name: string; qty: number; unit: string }[] }[];
 }
@@ -133,7 +133,7 @@ export async function buildDayReportPdf(data: DayReportData): Promise<Blob> {
   doc.text(data.dateLabel, 210 - M, 13, { align: 'right' });
   doc.setFont('DejaVu', 'normal');
   doc.setFontSize(8);
-  doc.text(`Öğle: ${data.headcounts.lunch} kişi · Akşam: ${data.headcounts.dinner} kişi`, 210 - M, 18, { align: 'right' });
+  doc.text(`Öğle: ${data.headcounts.lunch} · Akşam: ${data.headcounts.dinner}${data.headcounts.snack !== undefined ? ` · Ara: ${data.headcounts.snack}` : ''} kişi`, 210 - M, 18, { align: 'right' });
   doc.setDrawColor(20, 30, 30);
   doc.setLineWidth(0.5);
   doc.line(M, 22, 210 - M, 22);

@@ -9,8 +9,13 @@
 //      yemekler seçilmeden aynı yemek tekrar edemez. Çorba/yan yemek/tamamlayıcı/ara öğün de kendi kategorisinde
 //      aynı şekilde döner.
 //   5. Tek kural: yasaklar (gün yasakları ve hafta sonu yasaklı yemekler).
+//   6. Denge (yasak değil, "tercih": uygun aday yoksa gevşer):
+//        a) Bakliyat haftada en fazla MAX_LEGUME_PER_WEEK kez ve art arda öğünlerde değil.
+//        b) Ada göre benzer ana yemekler (ör. Mantarlı Tavuk Sote / Mantarlı Et Sote) komşu öğün ve günlerde yan yana gelmez.
+//        c) Ana yemekle aynı bileşeni taşıyan çorba / yan yemek eşlik etmez; bakliyat günü bakliyatlı çorba / pilav seçilmez.
 import type { DailyMenu, FoodItem, MainGroup, PlanSettings } from '@/types';
 import { MAIN_GROUPS, MAIN_GROUP_LABEL } from '@/types';
+import { areSimilar, isLegumeDish } from '@/lib/similarity';
 
 const COURSES = [
   ['soup', 'soups'],
@@ -20,6 +25,11 @@ const COURSES = [
 ] as const;
 type Slot = 'lunch' | 'dinner';
 const SLOTS: Slot[] = ['lunch', 'dinner'];
+
+/** Bir haftada (öğle + akşam toplam) en fazla kaç ana yemek bakliyat grubundan olabilir. */
+export const MAX_LEGUME_PER_WEEK = 2;
+/** Benzer adlı ana yemekler için tercih edilen asgari uzaklık (gün); yetmezse 1 güne iner. */
+export const SIMILAR_WINDOW_DAYS = 2;
 
 // ---------------------------------------------------------------------------
 // Yardımcılar
@@ -164,20 +174,32 @@ interface PlanContext {
 }
 
 /** Bir hafta ve öğün için gün → grup dizisini seçer (eşit dağılım + çeşitlilik). */
-function planWeekSlot(days: string[], slot: Slot, ctx: PlanContext, lunchOf: Map<string, MainGroup | undefined>): (MainGroup | undefined)[] {
+function planWeekSlot(
+  days: string[],
+  slot: Slot,
+  ctx: PlanContext,
+  lunchOf: Map<string, MainGroup | undefined>,
+  legumeCap: number
+): (MainGroup | undefined)[] {
   const n = days.length;
   const groups = ctx.groupsActive;
   const k = groups.length;
   if (k === 0) return days.map(() => undefined);
 
   // Hedef sayılar: n gün k gruba eşit; artanlar şimdiye kadar en az kullanılan gruplara.
-  const base = Math.floor(n / k);
-  const extra = n % k;
+  // Bakliyat bu öğünde `legumeCap`i aşamaz (haftalık sınır); fazlası diğer gruplara dağılır.
+  const capOf = (g: MainGroup) => (g === 'bakliyat' ? legumeCap : Infinity);
   const byDebt = shuffled(groups, ctx.rng).sort((a, b) => ctx.groupCount[a] - ctx.groupCount[b]);
-  const target: Partial<Record<MainGroup, number>> = {};
-  groups.forEach((g) => (target[g] = base));
-  byDebt.slice(0, extra).forEach((g) => (target[g] = (target[g] ?? 0) + 1));
+  const target = Object.fromEntries(groups.map((g) => [g, 0])) as Record<MainGroup, number>;
+  for (let i = 0; i < n; i++) {
+    let eligible = byDebt.filter((g) => target[g] < capOf(g));
+    if (eligible.length === 0) eligible = byDebt; // yalnızca bakliyat varsa sınır uygulanamaz
+    const least = Math.min(...eligible.map((g) => target[g]));
+    target[eligible.find((g) => target[g] === least) as MainGroup] += 1;
+  }
   const multiset: MainGroup[] = groups.flatMap((g) => Array(target[g]).fill(g));
+  /** i. günün komşu (d = ±1) günü gerçekten ertesi/önceki takvim günü mü? */
+  const adjacent = (i: number, d: -1 | 1) => i + d >= 0 && i + d < n && dayNumber(days[i + d]) - dayNumber(days[i]) === d;
 
   const valid = (arr: MainGroup[]) =>
     arr.every((g, i) => ctx.available(days[i], g) && (slot === 'lunch' || lunchOf.get(days[i]) !== g));
@@ -188,6 +210,14 @@ function planWeekSlot(days: string[], slot: Slot, ctx: PlanContext, lunchOf: Map
       if (ctx.previousWeek[slot].get(dow) === g) s += 3; // geçen haftanın aynı günü
       const before = i > 0 ? arr[i - 1] : ctx.previousLast[slot];
       if (before === g) s += 2; // art arda aynı grup
+      // Hafta geçişi: Pazartesi öğle, bir önceki Pazar akşamıyla aynı gruptan olmasın.
+      if (slot === 'lunch' && i === 0 && ctx.previousLast.dinner === g) s += g === 'bakliyat' ? 4 : 1;
+      if (slot === 'dinner') {
+        // Akşam, komşu günlerin öğle grubuyla çakışmasın; bakliyat için daha sert.
+        ([-1, 1] as const).forEach((d) => {
+          if (adjacent(i, d) && lunchOf.get(days[i + d]) === g) s += g === 'bakliyat' ? 4 : 1;
+        });
+      }
     });
     return s;
   };
@@ -224,6 +254,7 @@ function planWeekSlot(days: string[], slot: Slot, ctx: PlanContext, lunchOf: Map
   return days.map((date) => {
     const options = shuffled(groups, ctx.rng)
       .filter((g) => ctx.available(date, g) && (slot === 'lunch' || lunchOf.get(date) !== g))
+      .filter((g, _i, all) => g !== 'bakliyat' || local.bakliyat < legumeCap || all.every((x) => x === 'bakliyat'))
       .sort((a, b) => local[a] - local[b] || ctx.groupCount[a] - ctx.groupCount[b]);
     const g = options[0];
     if (g) local[g] += 1;
@@ -339,14 +370,41 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     });
   }
 
+  const dateOfNumber = (n: number) => {
+    const d = new Date(n * 86_400_000);
+    return dateKey(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  };
+  /** Haftanın bu üretimde değişmeyecek günlerindeki (önceki ay / kilitli) bakliyat ana yemekleri. */
+  const fixedLegumeCount = (monday: string, planned: string[]) => {
+    let count = 0;
+    for (let k = 0; k < 7; k++) {
+      const date = dateOfNumber(dayNumber(monday) + k);
+      if (planned.includes(date) || !(date < firstDate || frozen.has(date))) continue;
+      SLOTS.forEach((slot) => {
+        if (groupOfMenuMain(menuByDate.get(date), slot) === 'bakliyat') count += 1;
+      });
+    }
+    return count;
+  };
+
   Array.from(weeks.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .forEach(([, days]) => {
+    .forEach(([monday, days]) => {
+      const weekCap = Math.max(0, Math.min(MAX_LEGUME_PER_WEEK - fixedLegumeCount(monday, days), Math.ceil((MAX_LEGUME_PER_WEEK * days.length) / 7)));
+      // Tek sayıda hak varsa öğle mi akşam mı alacağı rastgele; kalan hak akşama geçer.
+      const lunchCap = weekCap % 2 === 1 ? (rng() < 0.5 ? (weekCap + 1) / 2 : (weekCap - 1) / 2) : weekCap / 2;
+      // Haftanın ilk planlanan gününden bir önceki gün: bu üretimde planlandıysa plan, değilse kayıtlı / kilitli menü.
+      // (Hafta iki aya yayılıyorsa ya da ilk gün kilitliyse bu Pazar değil, gerçekten bir önceki gündür.)
+      const prevDate = dateOfNumber(dayNumber(days[0]) - 1);
+      const groupOn = (slot: Slot) => plan.get(`${prevDate}|${slot}`) ?? groupOfMenuMain(menuByDate.get(prevDate), slot);
+      prevLast = { lunch: groupOn('lunch'), dinner: groupOn('dinner') };
       const ctx: PlanContext = { groupsActive, available: availableOn, rng, groupCount, previousWeek: prevWeekAssign, previousLast: prevLast };
       const lunchOf = new Map<string, MainGroup | undefined>();
       const thisWeek: Record<Slot, Map<number, MainGroup>> = { lunch: new Map(), dinner: new Map() };
+      let legumeUsed = 0;
       SLOTS.forEach((slot) => {
-        const assigned = planWeekSlot(days, slot, ctx, lunchOf);
+        const assigned = planWeekSlot(days, slot, ctx, lunchOf, slot === 'lunch' ? lunchCap : Math.max(0, weekCap - legumeUsed));
+        legumeUsed += assigned.filter((g) => g === 'bakliyat').length;
         days.forEach((date, i) => {
           const g = assigned[i];
           plan.set(`${date}|${slot}`, g);
@@ -358,13 +416,28 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
         });
       });
       prevWeekAssign = thisWeek;
-      prevLast = {
-        lunch: plan.get(`${days[days.length - 1]}|lunch`),
-        dinner: plan.get(`${days[days.length - 1]}|dinner`),
-      };
     });
 
   // --- Yemek seçimi (gün gün) --------------------------------------------------
+  // Komşu günlerdeki ana yemekler (benzerlik kontrolü): önceki ay, kilitli günler ve bu üretimde seçilenler.
+  const lastDate = monthDates[monthDates.length - 1];
+  const mainsByDay = new Map<number, FoodItem[]>();
+  const recordMain = (date: string, item: FoodItem | undefined) => {
+    if (!item) return;
+    const n = dayNumber(date);
+    mainsByDay.set(n, [...(mainsByDay.get(n) ?? []), item]);
+  };
+  existingMenus
+    .filter((m) => m.date < firstDate || m.date > lastDate || frozen.has(m.date))
+    .forEach((m) => SLOTS.forEach((slot) => recordMain(m.date, byId.get(m[slot].mainCourse as string))));
+  /** `date`in ±`window` gün çevresindeki (aynı gün dahil) ana yemekler. */
+  const nearMains = (date: string, window: number): FoodItem[] => {
+    const n = dayNumber(date);
+    const out: FoodItem[] = [];
+    for (let d = -window; d <= window; d++) out.push(...(mainsByDay.get(n + d) ?? []));
+    return out;
+  };
+
   let banRelaxed = 0;
   let companionRelaxed = 0;
   const bannedPicked = new Set<string>();
@@ -383,10 +456,24 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     const usedToday = new Set<string>();
 
     /** `blocked`: bu öğünün ana yemeğinin yanına gelmesi istenmeyen yemekleri tanır (elle girilen yasak listesi). */
-    const choose = (candidates: FoodItem[], blocked?: (item: FoodItem) => boolean): FoodItem | undefined => {
+    /**
+     * `prefer`: sırayla denenen "tercih" süzgeçleri (en katıdan gevşeğe). İlk dolu çıkan süzgeçteki adaylardan
+     * rotasyonla seçilir; hiçbiri uymazsa süzgeçsiz aday havuzuna dönülür (denge, yasak değil tercihtir).
+     */
+    const choose = (
+      candidates: FoodItem[],
+      blocked?: (item: FoodItem) => boolean,
+      prefer: ((item: FoodItem) => boolean)[] = []
+    ): FoodItem | undefined => {
       const free = candidates.filter((i) => !usedToday.has(i.id));
       const fitting = blocked ? free.filter((i) => !blocked(i)) : free;
       const allowed = fitting.filter((i) => !banReason(i, date, settings));
+      for (const ok of prefer) {
+        const preferred = allowed.filter(ok);
+        if (preferred.length === 0) continue;
+        const spacedPreferred = preferred.filter((i) => !nearKept(i.id, date));
+        return rotation.pick(spacedPreferred.length ? spacedPreferred : preferred);
+      }
       const spaced = allowed.filter((i) => !nearKept(i.id, date));
       const hit = rotation.pick(spaced.length ? spaced : allowed);
       if (hit) return hit;
@@ -412,15 +499,30 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
       // Önce ana yemek (yanına gelmeyecek yemekler buna göre belirlenir), sonra diğer kurslar.
       const g = plan.get(`${date}|${slot}`);
       const anyGrouped = items.filter((i) => i.category === 'mainCourses' && i.group);
-      const main = choose(g ? mainsByGroup(g) : []) ?? choose(anyGrouped);
+      // Benzer adlı ana yemek komşu günlerde olmasın: önce ±SIMILAR_WINDOW_DAYS, olmazsa ±1 gün.
+      const notNear = (window: number) => {
+        const near = nearMains(date, window);
+        return (i: FoodItem) => !near.some((m) => areSimilar(i, m));
+      };
+      const similarityTiers = [notNear(SIMILAR_WINDOW_DAYS), notNear(1)];
+      const main = choose(g ? mainsByGroup(g) : [], undefined, similarityTiers) ?? choose(anyGrouped, undefined, similarityTiers);
       const blocked = main?.bannedCompanions?.length ? (i: FoodItem) => isBannedCompanion(main, i, byId) : undefined;
       if (main) {
         menu[slot].mainCourse = main.id;
         usedToday.add(main.id);
         rotation.mark(main.id, date);
+        recordMain(date, main);
       }
+      // Eşlikçiler: ana yemekle aynı bileşeni taşımasın; bakliyat gününde bakliyatlı çorba / pilav seçilmesin.
+      const legumeDay = plan.get(`${date}|lunch`) === 'bakliyat' || plan.get(`${date}|dinner`) === 'bakliyat' || main?.group === 'bakliyat';
+      const companionTiers: ((i: FoodItem) => boolean)[] = main
+        ? [
+            (i) => !areSimilar(i, main) && !(legumeDay && isLegumeDish(i)),
+            (i) => !areSimilar(i, main),
+          ]
+        : [];
       COURSES.filter(([field]) => field !== 'mainCourse').forEach(([field, cat]) => {
-        const chosen = choose(pool(cat), blocked);
+        const chosen = choose(pool(cat), blocked, companionTiers);
         if (chosen && main && blocked?.(chosen)) bannedPicked.add(`${main.name} → ${chosen.name}`);
         if (chosen) {
           menu[slot][field] = chosen.id;

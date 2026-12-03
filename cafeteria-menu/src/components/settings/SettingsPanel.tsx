@@ -4,6 +4,7 @@ import { Smartphone } from 'lucide-react';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import BackupPanel from '@/components/export/BackupPanel';
 import BanPanel from './BanPanel';
+import PersonCountsEditor from './PersonCountsEditor';
 import ImportPanel from './ImportPanel';
 
 export default function SettingsPanel() {
@@ -32,6 +33,12 @@ export default function SettingsPanel() {
         ) : (
           <p className="text-sm text-white/60 leading-relaxed">Tarayıcı menüsünden “Uygulamayı yükle” veya “Ana ekrana ekle”yi seçin. Kurulumdan sonra çevrimdışı da açılır.</p>
         )}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="text-base font-semibold text-white">Kişi sayıları</h3>
+        <p className="text-xs text-white/45">Hafta sonları (Cmt/Paz) tüm öğünlerde “Hafta sonu” sayısı kullanılır.</p>
+        <PersonCountsEditor />
       </section>
 
       <BanPanel />

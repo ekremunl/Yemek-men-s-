@@ -26,23 +26,26 @@ export function orderToText(items: OrderItem[], date = new Date()): string {
 }
 
 /**
- * Listedeki `index`. kalemin miktarını ve/veya birimini değiştirir; yeni bir liste döner (girdi değişmez).
- * - Geçersiz miktar (≤ 0, sayı değil) ya da geçersiz indeks: liste aynen döner.
+ * Listedeki `index`. kalemin adını, miktarını ve/veya birimini değiştirir; yeni bir liste döner (girdi değişmez).
+ * - Geçersiz miktar (≤ 0, sayı değil), boş ad ya da geçersiz indeks: liste aynen döner.
+ * - Ad baştaki/sondaki boşluklardan arındırılır, art arda boşluklar teke iner.
  * - Miktar 2 ondalığa yuvarlanır.
- * - Birim değişince aynı ürün + birim zaten listedeyse iki kalem birleşir (miktarlar toplanır).
+ * - Ad ya da birim değişince aynı ürün + birim zaten listedeyse iki kalem birleşir (miktarlar toplanır).
  */
-export function updateOrderItemAt(items: OrderItem[], index: number, patch: { qty?: number; unit?: string }): OrderItem[] {
+export function updateOrderItemAt(items: OrderItem[], index: number, patch: { name?: string; qty?: number; unit?: string }): OrderItem[] {
   const current = items[index];
   if (!current) return items;
+  const name = patch.name === undefined ? current.name : patch.name.trim().replace(/\s+/g, ' ');
+  if (!name) return items;
   const qty = patch.qty === undefined ? current.qty : Math.round(patch.qty * 100) / 100;
   if (!Number.isFinite(qty) || qty <= 0) return items;
   const unit = patch.unit ?? current.unit;
-  const same = (a: OrderItem) => a.name.toLocaleLowerCase('tr-TR') === current.name.toLocaleLowerCase('tr-TR') && a.unit === unit;
+  const same = (a: OrderItem) => a.name.toLocaleLowerCase('tr-TR') === name.toLocaleLowerCase('tr-TR') && a.unit === unit;
   const twin = items.findIndex((o, i) => i !== index && same(o));
   if (twin >= 0) {
     return items
       .map((o, i) => (i === twin ? { ...o, qty: Math.round((o.qty + qty) * 100) / 100 } : o))
       .filter((_, i) => i !== index);
   }
-  return items.map((o, i) => (i === index ? { ...o, qty, unit } : o));
+  return items.map((o, i) => (i === index ? { ...o, name, qty, unit } : o));
 }

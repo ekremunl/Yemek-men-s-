@@ -3,6 +3,21 @@
 import type { DailyMenu, FoodItem, LinkedRecipe, PersonCounts } from '@/types';
 import { MEAL_COURSE_FIELDS } from '@/lib/menu';
 
+const isWeekendDate = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = new Date(y, m - 1, d, 12).getDay();
+  return dow === 0 || dow === 6;
+};
+
+/**
+ * Bir tarihteki öğünün kişi sayısı.
+ * Hafta sonu (Cmt/Paz) tüm öğünler `persons.weekend`; hafta içi öğle/akşam/ara öğün kendi sayısını kullanır.
+ */
+export function headcountFor(persons: PersonCounts, date: string, meal: 'lunch' | 'dinner' | 'snack'): number {
+  if (isWeekendDate(date)) return persons.weekend;
+  return persons[meal];
+}
+
 export interface IngredientLine {
   name: string;
   qty: number;
@@ -73,10 +88,10 @@ export function computeIngredients(
     .forEach((menu) => {
       daysWithMenu += 1;
       MEAL_COURSE_FIELDS.forEach((field) => {
-        addDish(menu.lunch[field], persons.lunch);
-        addDish(menu.dinner[field], persons.dinner);
+        addDish(menu.lunch[field], headcountFor(persons, menu.date, 'lunch'));
+        addDish(menu.dinner[field], headcountFor(persons, menu.date, 'dinner'));
       });
-      addDish(menu.snack, persons.lunch); // Mutfaktakip varsayılanı: ara öğün öğle kişi sayısını kullanır
+      addDish(menu.snack, headcountFor(persons, menu.date, 'snack'));
     });
 
   return {

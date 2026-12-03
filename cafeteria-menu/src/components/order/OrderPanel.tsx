@@ -25,14 +25,16 @@ export default function OrderPanel() {
 
   // Listedeki bir kalemin miktarını düzenleme (dokununca açılır)
   const [editing, setEditing] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
   const [editQty, setEditQty] = useState('');
   const [editUnit, setEditUnit] = useState<string>('Adet');
-  const startEdit = (i: number) => { setEditing(i); setEditQty(fmtOrderQty(orderItems[i].qty)); setEditUnit(orderItems[i].unit); };
+  const startEdit = (i: number) => { setEditing(i); setEditName(orderItems[i].name); setEditQty(fmtOrderQty(orderItems[i].qty)); setEditUnit(orderItems[i].unit); };
   const saveEdit = () => {
     if (editing === null) return;
+    if (!editName.trim()) return void addToast({ type: 'warning', title: 'Ürün adı gerekli', message: 'Ürün adı boş bırakılamaz.' });
     const n = parseFloat(editQty.replace(',', '.'));
     if (!(n > 0)) return void addToast({ type: 'warning', title: 'Miktar gerekli', message: 'Sıfırdan büyük bir miktar girin.' });
-    updateOrderItem(editing, { qty: n, unit: editUnit });
+    updateOrderItem(editing, { name: editName, qty: n, unit: editUnit });
     setEditing(null);
   };
 
@@ -109,9 +111,10 @@ export default function OrderPanel() {
               <li key={`${o.name}|${o.unit}`} className="pl-4 pr-1">
                 {editing === i ? (
                   <div className="py-3 pr-3 space-y-2">
-                    <p className="text-sm text-white/90 truncate">{o.name}</p>
+                    <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} aria-label="Ürün adı" placeholder="Ürün adı" autoComplete="off"
+                      onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }} className={cn(field, 'w-full')} />
                     <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
-                      <input autoFocus value={editQty} onChange={(e) => setEditQty(e.target.value)} inputMode="decimal" aria-label={`${o.name} miktarı`}
+                      <input value={editQty} onChange={(e) => setEditQty(e.target.value)} inputMode="decimal" aria-label={`${o.name} miktarı`}
                         onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null); }} className={field} />
                       <select value={editUnit} onChange={(e) => setEditUnit(e.target.value)} aria-label="Birim" className={field}>
                         {ORDER_UNITS.map((u) => <option key={u}>{u}</option>)}
@@ -124,7 +127,7 @@ export default function OrderPanel() {
                   </div>
                 ) : (
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label={`${o.name} miktarını düzenle`} onClick={() => startEdit(i)} className="flex-1 min-w-0 flex items-center gap-2 text-left min-h-[3rem] active:bg-white/5">
+                    <button type="button" aria-label={`${o.name} düzenle (ad, miktar, birim)`} onClick={() => startEdit(i)} className="flex-1 min-w-0 flex items-center gap-2 text-left min-h-[3rem] active:bg-white/5">
                       <span className="flex-1 min-w-0 truncate text-sm text-white/90">{o.name}</span>
                       <span className="text-sm font-semibold tabular-nums text-white shrink-0">{fmtOrderQty(o.qty)} {o.unit}</span>
                       <Pencil className="w-3.5 h-3.5 text-white/30 shrink-0" />

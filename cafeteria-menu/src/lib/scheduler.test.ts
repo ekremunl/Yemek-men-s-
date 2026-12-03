@@ -1,6 +1,6 @@
 // Çalıştırma:  npx tsx src/lib/scheduler.test.ts
 import assert from 'node:assert/strict';
-import { scheduleMonth, banReason, mondayOf } from './scheduler';
+import { scheduleMonth, banReason, mondayOf, MAX_LEGUME_PER_WEEK } from './scheduler';
 import { SEED_DATA } from './seedData';
 import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS } from '@/types';
 import type { DailyMenu, MainGroup, PlanSettings } from '@/types';
@@ -140,6 +140,47 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
     }
   }
   assert.ok(mantiMeals >= 3, 'mantı en az birkaç kez seçilmeli');
+}
+
+// 5) Denge: bakliyat haftada en fazla 2 kez; benzer adlı ana yemekler yan yana gelmez; bakliyat gününde bakliyatlı çorba/pilav yok.
+{
+  const pool = [
+    ...SEED_DATA,
+    { id: 'x1', name: 'Mantarlı Tavuk Sote', category: 'mainCourses' as const, group: 'tavuk' as const },
+    { id: 'x2', name: 'Mantarlı Et Sote', category: 'mainCourses' as const, group: 'et' as const },
+  ];
+  const poolById = new Map(pool.map((i) => [i.id, i]));
+  const grp = (id: string | null) => poolById.get(id as string)?.group;
+  for (let seed = 1; seed <= 25; seed++) {
+    let menus: DailyMenu[] = [];
+    for (const month of [9, 10, 11]) {
+      const r = scheduleMonth({ items: pool, year: 2026, month, existingMenus: menus, settings: DEFAULT_PLAN_SETTINGS, seed: seed * 7 + month });
+      menus = [...menus.filter((m) => !r.menus.some((x) => x.date === m.date)), ...r.menus];
+    }
+    menus.sort((a, b) => a.date.localeCompare(b.date));
+
+    const byWeek = new Map<string, DailyMenu[]>();
+    menus.forEach((m) => byWeek.set(mondayOf(m.date), [...(byWeek.get(mondayOf(m.date)) ?? []), m]));
+    byWeek.forEach((days, monday) => {
+      if (days.length !== 7) return;
+      const legumes = days.flatMap((m) => [m.lunch.mainCourse, m.dinner.mainCourse]).filter((id) => grp(id) === 'bakliyat').length;
+      assert.ok(legumes <= MAX_LEGUME_PER_WEEK, `seed ${seed}, ${monday} haftası: bakliyat ${legumes}×`);
+    });
+
+    // Ardışık öğünlerde (öğle→akşam→ertesi öğle…) Mantarlı Tavuk Sote ile Mantarlı Et Sote yan yana olmaz.
+    const seq = menus.flatMap((m) => [m.lunch.mainCourse, m.dinner.mainCourse]);
+    for (let i = 1; i < seq.length; i++) {
+      const pair = new Set([seq[i - 1], seq[i]]);
+      assert.ok(!(pair.has('x1') && pair.has('x2')), `seed ${seed}: mantarlı tavuk/et sote art arda geldi`);
+    }
+    menus.forEach((m) => {
+      const legumeDay = grp(m.lunch.mainCourse) === 'bakliyat' || grp(m.dinner.mainCourse) === 'bakliyat';
+      if (!legumeDay) return;
+      [m.lunch.soup, m.dinner.soup, m.lunch.sideDish, m.dinner.sideDish].forEach((id) =>
+        assert.ok(!poolById.get(id as string)?.tags?.includes('legume'), `seed ${seed} ${m.date}: bakliyat gününde bakliyatlı çorba/pilav`)
+      );
+    });
+  }
 }
 
 console.log('zamanlayıcı testleri geçti');

@@ -8,8 +8,8 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
 - **Plan:** aylık otomatik menü, hafta görünümü (kaydır), gün kilitleme, haftayı yenile, tek yemek için öneri (🔄), kalori, PDF/Excel dışa aktarma (↓), "Tekrar özeti"
 - **Havuz:** yemek havuzu. **Ana yemekler beş gruba ayrılır:** bakliyat, et, etli sebze, tavuk, etsiz sebze / diğer. Kalori, reçete bağlantısı ve **"yanında olmasın"** (eşlikçi yasağı, ör. mantı ↔ makarna) da buradan.
 - **Mutfak:** *Günlük* · *Rapor* (otomatik malzeme hesabı, PDF) · *Reçeteler*
-- **Sipariş:** ürün gir ya da menüden sipariş hesapla, kopyala/paylaş
-- **Ayarlar:** **Yasaklar** (gün yasakları + hafta sonu yasaklı yemekler), eski uygulamalardan veri alma, yedek/geri yükle, uygulamayı kur
+- **Sipariş:** ürün gir ya da menüden sipariş hesapla, kopyala/paylaş; listedeki bir kaleme dokunarak **ürün adı, miktar ve birimi** düzenleyebilirsiniz (aynı ad + birim varsa kalemler birleşir)
+- **Ayarlar:** **Kişi sayıları** (öğle, akşam, ara öğün; hafta sonu), **Yasaklar** (gün yasakları + hafta sonu yasaklı yemekler), eski uygulamalardan veri alma, yedek/geri yükle, uygulamayı kur
 
 ## Menü nasıl üretilir? (grup tabanlı, başka kural yok)
 1. Ana yemekler **gruplardan** seçilir. Her hafta (Pzt–Paz) gruplar günlere **eşit dağıtılır**; her hafta farklı günlere düşer
@@ -19,7 +19,18 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
 3. Tek kural **yasaklardır**: günlere göre (ör. Pazartesi tavuk yok) ve hafta sonu için. Bir grubu yasaklayıp bazı yemekleri
    **istisna** olarak serbest bırakabilirsiniz (ör. tavuk yasak, hazır paketli tavuk serbest).
 3b. **Eşlikçi yasağı:** bir ana yemeğin yanına gelmemesi gereken çorba / yan yemek / tamamlayıcılar seçilir; aynı öğünde birlikte çıkmazlar (elle seçerken uyarı verir).
+4. **Denge (tercih, yasak değil):** uygun aday yoksa gevşer, menü asla boş kalmaz.
+   - **Bakliyat** haftada en fazla 2 kez (öğle + akşam toplamı) ve art arda öğünlerde gelmez; fazlası diğer gruplara dağıtılır.
+     Bakliyat gününde bakliyatlı çorba / pilav seçilmez.
+   - **Benzer yemekler** (ad kökü ortaksa: *Mantarlı Tavuk Sote* / *Mantarlı Et Sote*, *Kuru Fasulye* / *Taze Fasulye*…) komşu öğün ve günlerde
+     (önce ±2 gün, olmazsa ±1) yan yana gelmez. Tavuk/dana gibi et türü ve ızgara/fırın gibi pişirme sözcükleri benzerlik sayılmaz (onlar grup bilgisidir).
+   - Ana yemekle aynı bileşeni taşıyan çorba / yan yemek eşlik etmez (ör. mercimek köftesi + mercimek çorbası).
+   - Plan sekmesindeki **Menü dengesi** kartı, elle değiştirdiğiniz menülerdeki ihlalleri de gösterir.
 Etiketler ve diğer kurallar kaldırıldı. Grubu seçilmemiş ana yemek menüye otomatik alınmaz.
+
+## Kişi sayıları
+Varsayılan: hafta içi öğle 100, akşam 100, **ara öğün 80**; **Cumartesi/Pazar tüm öğünler 50**. Ayarlar (ve Sipariş → "Menüden sipariş hesapla") ekranından değiştirilir.
+Mutfak günlüğü, günlük rapor ve sipariş hesabı bunları tarihe göre otomatik uygular (hafta sonu günü açıldığında 50, ara öğün 80).
 
 ## Nasıl birleşiyor?
 Havuzdaki bir yemeğe reçete bağlanınca: o günün **Mutfak raporu** menüden otomatik hesaplanır (kişi sayısı × 1 kişilik miktar),

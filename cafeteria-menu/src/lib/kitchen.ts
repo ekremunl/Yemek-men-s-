@@ -4,7 +4,7 @@ import type {
   DailyMenu, FoodItem, KitchenCardKey, KitchenDay, KitchenLine, KitchenMealKey, LinkedRecipe, PersonCounts,
 } from '@/types';
 import { MEAL_COURSE_FIELDS } from '@/lib/menu';
-import { normalizeQuantity } from '@/lib/shopping';
+import { headcountFor, normalizeQuantity } from '@/lib/shopping';
 
 export const KITCHEN_MEALS: [KitchenMealKey, string][] = [
   ['kahvalti', 'Kahvaltı'],
@@ -19,12 +19,15 @@ export const RECIPE_UNITS = ['g', 'ml', 'adet'];
 export const LINE_UNITS = ['g', 'kg', 'ml', 'L', 'adet', 'paket', 'kutu', 'dilim'];
 export const RECIPE_CATEGORIES = ['Çorba', 'Ana Yemek', 'Pilav/Makarna', 'Salata', 'Tatlı', 'Kahvaltılık', 'Ara Öğün', 'Diğer'];
 
-export const DEFAULT_BASIS: KitchenDay['basis'] = { kahvalti: 'lunch', ogle: 'lunch', aksam: 'dinner', ara: 'lunch' };
+export const DEFAULT_BASIS: KitchenDay['basis'] = { kahvalti: 'lunch', ogle: 'lunch', aksam: 'dinner', ara: 'snack' };
 
-export function emptyKitchenDay(persons: PersonCounts): KitchenDay {
+/** `date` verilirse hafta sonu kişi sayısı (Cmt/Paz) otomatik uygulanır. */
+export function emptyKitchenDay(persons: PersonCounts, date?: string): KitchenDay {
+  const count = (meal: 'lunch' | 'dinner' | 'snack') => (date ? headcountFor(persons, date, meal) : persons[meal]);
   return {
-    lunch: persons.lunch,
-    dinner: persons.dinner,
+    lunch: count('lunch'),
+    dinner: count('dinner'),
+    snack: count('snack'),
     basis: { ...DEFAULT_BASIS },
     meals: { kahvalti: [], ogle: [], aksam: [], ara: [] },
     firin: [],
@@ -34,12 +37,15 @@ export function emptyKitchenDay(persons: PersonCounts): KitchenDay {
 }
 
 /** Eksik alanları tamamlar (eski/içe aktarılmış kayıtlara karşı). */
-export function normalizeKitchenDay(day: Partial<KitchenDay> | undefined, persons: PersonCounts): KitchenDay {
-  const base = emptyKitchenDay(persons);
+export function normalizeKitchenDay(day: Partial<KitchenDay> | undefined, persons: PersonCounts, date?: string): KitchenDay {
+  const base = emptyKitchenDay(persons, date);
   if (!day) return base;
+  const lunch = Number.isFinite(Number(day.lunch)) ? Number(day.lunch) : base.lunch;
   return {
-    lunch: Number.isFinite(Number(day.lunch)) ? Number(day.lunch) : base.lunch,
+    lunch,
     dinner: Number.isFinite(Number(day.dinner)) ? Number(day.dinner) : base.dinner,
+    // Eski kayıtlarda ara öğün sayısı yoktu: o zamanki davranış (öğle sayısı) korunur.
+    snack: day.snack !== undefined && Number.isFinite(Number(day.snack)) ? Number(day.snack) : day.lunch !== undefined ? lunch : base.snack,
     basis: { ...base.basis, ...(day.basis ?? {}) },
     meals: {
       kahvalti: day.meals?.kahvalti ?? [],
@@ -64,7 +70,10 @@ export function plannedItemsForMeal(menu: DailyMenu | undefined, key: KitchenMea
 }
 
 export function mealHeadcount(day: KitchenDay, key: KitchenMealKey): number {
-  return day.basis[key] === 'dinner' ? Number(day.dinner) || 0 : Number(day.lunch) || 0;
+  const basis = day.basis[key];
+  if (basis === 'dinner') return Number(day.dinner) || 0;
+  if (basis === 'snack') return Number(day.snack ?? day.lunch) || 0;
+  return Number(day.lunch) || 0;
 }
 
 export interface MealRecipes {

@@ -39,7 +39,7 @@ export default function ImportPanel() {
     setRecipes(mergedRecipes);
     setKitchenDays({
       ...kitchenDays,
-      ...Object.fromEntries(Object.entries(data.days).map(([date, d]) => [date, normalizeKitchenDay(d as never, persons)])),
+      ...Object.fromEntries(Object.entries(data.days).map(([date, d]) => [date, normalizeKitchenDay(d as never, persons, date)])),
     });
 
     let auto = 0;

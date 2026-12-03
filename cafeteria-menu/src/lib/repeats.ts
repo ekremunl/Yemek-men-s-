@@ -2,6 +2,9 @@
 // Bir ayın menüsünde hangi yemeklerin kaç kez tekrar ettiğini ve havuzun yeterli olup olmadığını özetler.
 import type { CategoryKey, DailyMenu, FoodItem } from '@/types';
 import { MAIN_MEAL_KEYS, MEAL_COURSE_FIELDS } from '@/lib/menu';
+import { GENERIC_WORDS, lower, nameStems } from '@/lib/names';
+
+export { nameStems };
 
 export interface DishRepeat {
   id: string;
@@ -42,26 +45,6 @@ const CATEGORY_OF_FIELD: Record<(typeof MEAL_COURSE_FIELDS)[number], CategoryKey
   sideDish: 'sideDishes',
   complement: 'complements',
 };
-
-/** Ad benzerliği için yok sayılan, yemek türünü belirten genel sözcükler. */
-const GENERIC_WORDS = new Set([
-  'çorbası', 'çorba', 'yemeği', 'salatası', 'salata', 'pilavı', 'pilav', 'kızartması', 'tatlısı', 'helvası',
-  'böreği', 'meyvesi', 'mevsim', 'sade', 'şehriyeli', 'makarna', 'köftesi', 'güveç', 'sosu', 'tarator',
-]);
-
-const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
-
-/** Ad içindeki anlamlı sözcüklerin ilk 5 harfi (ör. "Ispanak Yemeği" ve "Ispanaklı Börek" → "ıspan"). */
-export function nameStems(name: string): string[] {
-  return Array.from(
-    new Set(
-      lower(name)
-        .split(/[^a-zçğıöşüâîû]+/)
-        .filter((w) => w.length >= 5 && !GENERIC_WORDS.has(w))
-        .map((w) => w.slice(0, 5)),
-    ),
-  );
-}
 
 function shortestWordWithStem(names: string[], stem: string): string {
   const words = names

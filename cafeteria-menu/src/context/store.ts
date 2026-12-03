@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   FoodItem, DailyMenu, CategoryKey, ConflictWarning, PlannerMealKey, MealCourseField, FourCourseMeal, MainMealKey,
-  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
+  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, DEFAULT_PERSONS, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
 } from '@/types';
 import { inferMainGroup } from '@/lib/groups';
 import { emptyKitchenDay, normalizeKitchenDay } from '@/lib/kitchen';
@@ -75,7 +75,7 @@ interface AppState {
   addOrderItems: (items: OrderItem[]) => void;
   removeOrderItem: (index: number) => void;
   /** Sipariş kaleminin miktarını/birimini değiştirir (aynı ürün+birim varsa birleştirir). */
-  updateOrderItem: (index: number, patch: { qty?: number; unit?: string }) => void;
+  updateOrderItem: (index: number, patch: { name?: string; qty?: number; unit?: string }) => void;
   clearOrder: () => void;
   addToOrderPool: (names: string[]) => void;
   removeFromOrderPool: (index: number) => void;
@@ -240,7 +240,7 @@ export const useAppStore = create<AppState>()(
       lockedDates: [],
       generationError: null,
       planSettings: DEFAULT_PLAN_SETTINGS,
-      persons: { lunch: 100, dinner: 100 },
+      persons: DEFAULT_PERSONS,
 
       addFoodItem: (name, category, group) => {
         const trimmed = name.trim();
@@ -318,7 +318,7 @@ export const useAppStore = create<AppState>()(
           void _removed;
           const kitchenDays = Object.fromEntries(
             Object.entries(state.kitchenDays).map(([date, day]) => {
-              const d = normalizeKitchenDay(day, state.persons);
+              const d = normalizeKitchenDay(day, state.persons, date);
               (Object.keys(d.meals) as (keyof KitchenDay['meals'])[]).forEach((k) => {
                 d.meals[k] = d.meals[k].filter((x) => x !== id);
               });
@@ -341,8 +341,8 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           const current = state.kitchenDays[date];
           const day: KitchenDay = current
-            ? (JSON.parse(JSON.stringify(normalizeKitchenDay(current, state.persons))) as KitchenDay)
-            : emptyKitchenDay(state.persons);
+            ? (JSON.parse(JSON.stringify(normalizeKitchenDay(current, state.persons, date))) as KitchenDay)
+            : emptyKitchenDay(state.persons, date);
           mutate(day);
           return { kitchenDays: { ...state.kitchenDays, [date]: day } };
         }),
@@ -366,7 +366,18 @@ export const useAppStore = create<AppState>()(
 
       removeOrderItem: (index) => set((state) => ({ orderItems: state.orderItems.filter((_, i) => i !== index) })),
 
-      updateOrderItem: (index, patch) => set((state) => ({ orderItems: updateOrderItemAt(state.orderItems, index, patch) })),
+      updateOrderItem: (index, patch) =>
+        set((state) => {
+          const orderItems = updateOrderItemAt(state.orderItems, index, patch);
+          // Yeniden adlandırılan ürün, "Kayıtlı ürünler" havuzuna da girer (otomatik tamamlamada çıksın).
+          const renamed = patch.name?.trim().replace(/\s+/g, ' ');
+          const pool = [...state.orderPool];
+          if (renamed && orderItems !== state.orderItems && !pool.some((p) => p.toLocaleLowerCase('tr-TR') === renamed.toLocaleLowerCase('tr-TR'))) {
+            pool.push(renamed);
+            return { orderItems, orderPool: pool.sort((a, b) => a.localeCompare(b, 'tr')) };
+          }
+          return { orderItems };
+        }),
 
       clearOrder: () => set({ orderItems: [] }),
 
@@ -726,7 +737,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'cafeteria-menu-store',
-      version: 6,
+      version: 7,
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? localStorage : { getItem: () => null, setItem: () => {}, removeItem: () => {} })),
       migrate: (persistedState: unknown) => {
         if (!persistedState || typeof persistedState !== 'object') return persistedState;
@@ -735,6 +746,7 @@ export const useAppStore = create<AppState>()(
           foodItems?: FoodItem[];
           menus?: (DailyMenu | LegacyDailyMenu)[];
           planSettings?: PlanSettings;
+          persons?: Partial<PersonCounts>;
           ruleSettings?: { weekdayBans?: Record<string, string[]> };
         };
 
@@ -765,6 +777,8 @@ export const useAppStore = create<AppState>()(
           foodItems,
           menus: (state.menus ?? []).map((menu) => normalizeMenu(menu)),
           planSettings: { dayBans, weekendBans: Array.from(new Set(weekendBans)) },
+          // v7: ara öğün (80) ve hafta sonu (50) kişi sayıları eklendi; eski kayıtlarda yoksa varsayılan gelir.
+          persons: { ...DEFAULT_PERSONS, ...(state.persons ?? {}) },
         };
       },
       partialize: (state) => ({

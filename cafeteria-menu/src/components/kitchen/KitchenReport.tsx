@@ -19,7 +19,7 @@ export default function KitchenReport({ date }: { date: string }) {
   }));
   const [busy, setBusy] = useState<null | 'pdf' | 'share'>(null);
 
-  const day = useMemo(() => normalizeKitchenDay(kitchenDays[date], persons), [kitchenDays, date, persons]);
+  const day = useMemo(() => normalizeKitchenDay(kitchenDays[date], persons, date), [kitchenDays, date, persons]);
   const menu = menus.find((m) => m.date === date);
   const itemById = useMemo(() => new Map(foodItems.map((i) => [i.id, i])), [foodItems]);
 
@@ -52,7 +52,7 @@ export default function KitchenReport({ date }: { date: string }) {
     const { buildDayReportPdf } = await import('@/lib/pdf');
     const blob = await buildDayReportPdf({
       dateLabel: formatDateLabelTR(parseDate(date)),
-      headcounts: { lunch: day.lunch, dinner: day.dinner },
+      headcounts: { lunch: day.lunch, dinner: day.dinner, snack: day.snack },
       summary,
       cards: cards.map((c) => ({ label: c.label, rows: c.rows.filter((r) => r.name.trim()) })),
     });

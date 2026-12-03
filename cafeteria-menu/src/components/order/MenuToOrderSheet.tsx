@@ -1,19 +1,20 @@
 // src/components/order/MenuToOrderSheet.tsx
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Users } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useAppStore } from '@/context/store';
 import { addDays, cn, formatShortDateTR, getTodayDateKey, getWeekRange } from '@/lib/utils';
 import { computeIngredients, formatQuantity } from '@/lib/shopping';
 import { ingredientToOrderItem } from '@/lib/order';
 import BottomSheet from '@/components/ui/BottomSheet';
+import PersonCountsEditor from '@/components/settings/PersonCountsEditor';
 
 type Preset = 'week' | 'next' | 'custom';
 
 /** Menüdeki yemeklerin reçetelerinden toplam malzemeyi hesaplar; seçilenleri siparişe ekler. */
 export default function MenuToOrderSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { menus, foodItems, recipes, persons, setPersons, addOrderItems, addToast, setActiveTab } = useAppStore((s) => ({
-    menus: s.menus, foodItems: s.foodItems, recipes: s.recipes, persons: s.persons, setPersons: s.setPersons,
+  const { menus, foodItems, recipes, persons, addOrderItems, addToast, setActiveTab } = useAppStore((s) => ({
+    menus: s.menus, foodItems: s.foodItems, recipes: s.recipes, persons: s.persons,
     addOrderItems: s.addOrderItems, addToast: s.addToast, setActiveTab: s.setActiveTab,
   }));
 
@@ -35,7 +36,7 @@ export default function MenuToOrderSheet({ open, onClose }: { open: boolean; onC
   );
 
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
-  useEffect(() => setUnchecked(new Set()), [range.from, range.to, persons.lunch, persons.dinner]);
+  useEffect(() => setUnchecked(new Set()), [range.from, range.to, persons.lunch, persons.dinner, persons.snack, persons.weekend]);
 
   const key = (l: { name: string; unit: string }) => `${l.name}|${l.unit}`;
   const selected = report.lines.filter((l) => !unchecked.has(key(l)));
@@ -68,17 +69,7 @@ export default function MenuToOrderSheet({ open, onClose }: { open: boolean; onC
           </div>
         )}
 
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-          <p className="flex items-center gap-2 text-xs font-semibold text-white/60 mb-2"><Users className="w-4 h-4" /> Kişi sayısı</p>
-          <div className="grid grid-cols-2 gap-3">
-            {(['lunch', 'dinner'] as const).map((k) => (
-              <label key={k} className="text-[11px] text-white/45 space-y-1 block">
-                {k === 'lunch' ? 'Öğle (ve ara öğün)' : 'Akşam'}
-                <input type="number" inputMode="numeric" min={0} value={persons[k]} onChange={(e) => setPersons({ [k]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-white text-base" />
-              </label>
-            ))}
-          </div>
-        </div>
+        <PersonCountsEditor compact />
 
         {!hasRecipes && (
           <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">

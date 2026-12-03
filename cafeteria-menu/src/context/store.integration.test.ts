@@ -50,7 +50,7 @@ async function main() {
 
   console.log('store entegrasyon testleri');
 
-  test('Migration (v4→v6): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
+  test('Migration (v4→v7): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
     const mains = state().foodItems.filter((i) => i.category === 'mainCourses');
     const kuruFasulye = mains.find((i) => i.name === 'Kuru Fasulye')!;
     const sote = mains.find((i) => i.name === 'Tavuk Sote')!;
@@ -159,9 +159,10 @@ async function main() {
     assert.deepEqual(state().foodItems.find((i) => i.id === manti.id)!.bannedCompanions ?? [], []);
   });
 
-  test('persist: localStorage kaydı v6 ve planSettings içerir', () => {
+  test('persist: localStorage kaydı v7, planSettings ve kişi sayıları içerir', () => {
     const saved = JSON.parse(memory.get(STORAGE_KEY)!);
-    assert.equal(saved.version, 6);
+    assert.equal(saved.version, 7);
+    assert.deepEqual(saved.state.persons, { lunch: 100, dinner: 100, snack: 80, weekend: 50 });
     assert.ok(saved.state.planSettings);
     assert.ok(Array.isArray(saved.state.foodItems));
   });

@@ -8,7 +8,8 @@ import {
   PlannerMealKey,
   PlanSettings,
 } from '@/types';
-import { banReason, dayNumber, isBannedCompanion, scheduleMonth } from './scheduler';
+import { banReason, dayNumber, isBannedCompanion, scheduleMonth, SIMILAR_WINDOW_DAYS } from './scheduler';
+import { areSimilar } from './similarity';
 
 export const MAIN_MEAL_KEYS: MainMealKey[] = ['lunch', 'dinner'];
 export const PLANNER_MEAL_KEYS: PlannerMealKey[] = ['lunch', 'dinner', 'snack'];
@@ -244,11 +245,30 @@ export function evaluateCandidates(
     if (m.snack) nearest.set(m.snack, Math.min(nearest.get(m.snack) ?? Infinity, gap));
   });
 
+  // Ana yemekte: komşu günlerdeki (±SIMILAR_WINDOW_DAYS) ana yemeklere ada göre benzeyenler listenin sonuna gider.
+  const nearbyMains: FoodItem[] = [];
+  if (category === 'mainCourses') {
+    menus.forEach((m) => {
+      if (Math.abs(dayNumber(m.date) - here) > SIMILAR_WINDOW_DAYS) return;
+      MAIN_MEAL_KEYS.forEach((key) => {
+        if (m.date === date && key === mealKey) return;
+        const main = m[key].mainCourse ? byId.get(m[key].mainCourse as string) : undefined;
+        if (main) nearbyMains.push(main);
+      });
+    });
+  }
+  const tooSimilar = (item: FoodItem) => nearbyMains.some((m) => areSimilar(item, m));
+
   const currentGroup = currentId ? byId.get(currentId)?.group : undefined;
   const ranked = pool
     .filter((item) => item.id !== currentId && !violations[item.id])
     .filter((item) => (category === 'mainCourses' ? (currentGroup ? item.group === currentGroup : Boolean(item.group)) : true))
-    .sort((a, b) => (nearest.get(b.id) ?? Infinity) - (nearest.get(a.id) ?? Infinity) || a.name.localeCompare(b.name, 'tr'))
+    .sort(
+      (a, b) =>
+        Number(tooSimilar(a)) - Number(tooSimilar(b)) ||
+        (nearest.get(b.id) ?? Infinity) - (nearest.get(a.id) ?? Infinity) ||
+        a.name.localeCompare(b.name, 'tr')
+    )
     .map((item) => item.id);
   return { ranked, violations };
 }

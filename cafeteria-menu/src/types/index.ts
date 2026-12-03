@@ -86,9 +86,17 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {}, weekendBans: [
 
 /** Malzeme / üretim listesi için kişi sayıları. */
 export interface PersonCounts {
+  /** Hafta içi öğle yemeği kişi sayısı. */
   lunch: number;
+  /** Hafta içi akşam yemeği kişi sayısı. */
   dinner: number;
+  /** Hafta içi ara öğün kişi sayısı. */
+  snack: number;
+  /** Cumartesi ve Pazar: tüm öğünler (öğle, akşam, ara öğün) için kişi sayısı. */
+  weekend: number;
 }
+
+export const DEFAULT_PERSONS: PersonCounts = { lunch: 100, dinner: 100, snack: 80, weekend: 50 };
 
 export interface FourCourseMeal {
   soup: string | null;
@@ -141,11 +149,15 @@ export interface KitchenLine {
 }
 
 /** Mutfaktakip `kt_days` kaydıyla uyumludur (içe aktarma doğrudan çalışır). */
+export type KitchenBasis = 'lunch' | 'dinner' | 'snack';
+
 export interface KitchenDay {
   lunch: number;
   dinner: number;
+  /** Ara öğün kişi sayısı (eski kayıtlarda yoksa öğle sayısı kullanılır). */
+  snack?: number;
   /** Her öğünün hangi kişi sayısını kullandığı. */
-  basis: Record<KitchenMealKey, 'lunch' | 'dinner'>;
+  basis: Record<KitchenMealKey, KitchenBasis>;
   /** Menüden gelenlere EK olarak elle seçilen reçeteler. */
   meals: Record<KitchenMealKey, string[]>;
   /** Fırın ürünleri (ekmek, simit…). */

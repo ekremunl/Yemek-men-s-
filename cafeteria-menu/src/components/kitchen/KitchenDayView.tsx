@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, BookOpen, X } from 'lucide-react';
 import { useAppStore } from '@/context/store';
-import type { FoodItem, KitchenMealKey } from '@/types';
+import type { FoodItem, KitchenBasis, KitchenMealKey } from '@/types';
 import {
   KITCHEN_MEALS, KITCHEN_MEAL_LABEL, LINE_UNITS, normalizeKitchenDay, plannedItemsForMeal,
 } from '@/lib/kitchen';
@@ -25,7 +25,7 @@ export default function KitchenDayView({ date }: { date: string }) {
     addToast: s.addToast,
   }));
 
-  const day = useMemo(() => normalizeKitchenDay(kitchenDays[date], persons), [kitchenDays, date, persons]);
+  const day = useMemo(() => normalizeKitchenDay(kitchenDays[date], persons, date), [kitchenDays, date, persons]);
   const menu = menus.find((m) => m.date === date);
   const itemById = useMemo(() => new Map(foodItems.map((i) => [i.id, i])), [foodItems]);
 
@@ -54,13 +54,13 @@ export default function KitchenDayView({ date }: { date: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        {(['lunch', 'dinner'] as const).map((k) => (
-          <label key={k} className="rounded-2xl border border-white/10 bg-white/5 p-4 block">
-            <span className="text-xs font-semibold text-white/50">{k === 'lunch' ? 'Öğle kişi sayısı' : 'Akşam kişi sayısı'}</span>
+      <div className="grid grid-cols-3 gap-3">
+        {([['lunch', 'Öğle'], ['dinner', 'Akşam'], ['snack', 'Ara öğün']] as const).map(([k, label]) => (
+          <label key={k} className="rounded-2xl border border-white/10 bg-white/5 p-3 block">
+            <span className="text-xs font-semibold text-white/50">{label} kişi</span>
             <input type="number" inputMode="numeric" min={0} value={day[k] || ''} placeholder="0"
               onChange={(e) => updateKitchenDay(date, (d) => { d[k] = Math.max(0, parseInt(e.target.value) || 0); })}
-              className="mt-1 w-full bg-transparent text-3xl font-extrabold text-white focus:outline-none" />
+              className="mt-1 w-full bg-transparent text-2xl font-extrabold text-white focus:outline-none" />
           </label>
         ))}
       </div>
@@ -73,10 +73,11 @@ export default function KitchenDayView({ date }: { date: string }) {
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold text-white">{label}</h3>
               <select value={day.basis[key]} aria-label={`${label} kişi sayısı kaynağı`}
-                onChange={(e) => updateKitchenDay(date, (d) => { d.basis[key] = e.target.value as 'lunch' | 'dinner'; })}
+                onChange={(e) => updateKitchenDay(date, (d) => { d.basis[key] = e.target.value as KitchenBasis; })}
                 className={cn(field, '!py-2 text-xs')}>
                 <option value="lunch">Öğle sayısı ({day.lunch || 0})</option>
                 <option value="dinner">Akşam sayısı ({day.dinner || 0})</option>
+                <option value="snack">Ara öğün sayısı ({day.snack ?? day.lunch ?? 0})</option>
               </select>
             </div>
 
