@@ -2,6 +2,7 @@
 // Gerçek PDF dosyası üretir (yazdırma penceresine bağlı değildir; mobilde de çalışır).
 // Türkçe karakterler için küçültülmüş DejaVu Sans yazı tipi /public/fonts altından yüklenir.
 import type { DailyMenu, FoodItem } from '@/types';
+import type { SheetEntry, SheetSection } from '@/lib/recipeSheet';
 import { MEAL_COURSE_FIELDS } from '@/lib/menu';
 import { DAY_NAMES_TR_FULL, MONTH_NAMES_TR, createLocalDate, getCalendarDateKey, getDaysInMonth } from '@/lib/utils';
 
@@ -225,5 +226,162 @@ export async function buildDayReportPdf(data: DayReportData): Promise<Blob> {
     });
   });
 
+  return doc.output('blob');
+}
+
+// ---------------------------------------------------------------------------
+// Reçete föyü: kategori başlıkları, iki sütun, her yemek için "1 prs" miktarları.
+// Reçetesi olmayan yemekler boş çizgili satırlarla gelir (elle doldurulur).
+// ---------------------------------------------------------------------------
+
+export interface RecipeSheetPdfOptions {
+  /** Her sayfanın sağ üstündeki etiket (örn. "EK-1"); boşsa yazılmaz. */
+  label?: string;
+}
+
+export async function buildRecipeSheetPdf(sections: SheetSection[], options: RecipeSheetPdfOptions = {}): Promise<Blob> {
+  const [{ jsPDF }, regular, bold] = await Promise.all([import('jspdf'), fetchFontBase64('DejaVuSans.ttf'), fetchFontBase64('DejaVuSans-Bold.ttf')]);
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.addFileToVFS('DejaVuSans.ttf', regular);
+  doc.addFileToVFS('DejaVuSans-Bold.ttf', bold);
+  doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal');
+  doc.addFont('DejaVuSans-Bold.ttf', 'DejaVu', 'bold');
+  doc.setTextColor(0, 0, 0);
+
+  const PAGE_W = 210;
+  const MARGIN_X = 16;
+  const TOP = 16;
+  const BOTTOM = 285;
+  const GAP = 14;
+  const COL_W = (PAGE_W - 2 * MARGIN_X - GAP) / 2;
+  const COL_X = [MARGIN_X, MARGIN_X + COL_W + GAP];
+  const ROW_H = 4.2;
+  const BLANK_ROWS = 8;
+  const upper = (t: string) => t.toLocaleUpperCase('tr-TR');
+
+  let page = 0;
+  let y = TOP;
+
+  const underlined = (text: string, x: number, yy: number, size: number) => {
+    doc.setFont('DejaVu', 'bold');
+    doc.setFontSize(size);
+    doc.text(text, x, yy);
+    doc.setLineWidth(0.25);
+    doc.line(x, yy + 0.7, x + doc.getTextWidth(text), yy + 0.7);
+  };
+
+  const pageHeader = (title: string, subtitle?: string) => {
+    y = TOP;
+    underlined(title, MARGIN_X, y, 10);
+    if (options.label) {
+      doc.setFont('DejaVu', 'bold');
+      doc.setFontSize(10);
+      doc.text(options.label, PAGE_W - MARGIN_X, y, { align: 'right' });
+    }
+    y += 8;
+    if (subtitle) {
+      underlined(subtitle, MARGIN_X, y, 9);
+      y += 7;
+    }
+  };
+
+  const newPage = (title: string, subtitle?: string) => {
+    if (page > 0) doc.addPage();
+    page += 1;
+    pageHeader(title, subtitle);
+  };
+
+  /** Bir yemek bloğunun yüksekliği (başlık + satırlar; uzun adlar sarılır). */
+  const measure = (entry: SheetEntry): { height: number; lines: { text: string[]; qty: string }[]; title: string[] } => {
+    doc.setFont('DejaVu', 'bold');
+    doc.setFontSize(8.5);
+    const title = doc.splitTextToSize(upper(entry.title), COL_W - 16) as string[];
+    doc.setFont('DejaVu', 'normal');
+    doc.setFontSize(8);
+    const lines = entry.rows.map((r) => ({ text: doc.splitTextToSize(r.name, COL_W - 22) as string[], qty: r.qty }));
+    const rowsHeight = entry.blank ? BLANK_ROWS * (ROW_H + 1) : lines.reduce((sum, l) => sum + l.text.length * ROW_H, 0);
+    return { height: title.length * 4 + 3 + rowsHeight, lines, title };
+  };
+
+  const drawEntry = (entry: SheetEntry, x: number, top: number, m: ReturnType<typeof measure>) => {
+    let yy = top;
+    doc.setFont('DejaVu', 'bold');
+    doc.setFontSize(8.5);
+    m.title.forEach((line, i) => {
+      doc.text(line, x, yy);
+      if (i === m.title.length - 1) {
+        doc.setLineWidth(0.25);
+        doc.line(x, yy + 0.7, x + doc.getTextWidth(line), yy + 0.7);
+      }
+      yy += 4;
+    });
+    doc.setFontSize(7.5);
+    doc.text('1 prs', x + COL_W, top, { align: 'right' });
+    yy += 1.5;
+    doc.setFont('DejaVu', 'normal');
+    doc.setFontSize(8);
+    if (entry.blank) {
+      doc.setDrawColor(150, 150, 150);
+      doc.setLineWidth(0.15);
+      for (let i = 0; i < BLANK_ROWS; i++) {
+        yy += ROW_H + 1;
+        doc.line(x, yy, x + COL_W, yy);
+      }
+      doc.setDrawColor(0, 0, 0);
+    } else {
+      m.lines.forEach((line) => {
+        line.text.forEach((t, i) => {
+          doc.text(t, x, yy);
+          if (i === 0) doc.text(line.qty, x + COL_W, yy, { align: 'right' });
+          yy += ROW_H;
+        });
+      });
+    }
+  };
+
+  sections.forEach((section) => {
+    let first = true;
+    section.groups.forEach((group) => {
+      const subtitle = group.title;
+      // Bölüm ilk kez açılırken ya da sığmayınca yeni sayfa; alt başlık sonraki sayfalarda tekrarlanır.
+      const ensure = (needed: number) => {
+        if (first) {
+          newPage(section.title, subtitle);
+          first = false;
+        } else if (y + needed > BOTTOM) {
+          newPage(section.title, subtitle);
+        }
+      };
+      if (first) ensure(0);
+      else if (subtitle) {
+        // Alt başlık, ilk yemek satırıyla birlikte sığmıyorsa yeni sayfada başlasın (başlık sayfa sonunda kalmasın).
+        const firstRow = Math.max(...group.entries.slice(0, 2).map((e) => measure(e).height));
+        if (y + 7 + firstRow > BOTTOM) newPage(section.title, subtitle);
+        else {
+          underlined(subtitle, MARGIN_X, y, 9);
+          y += 7;
+        }
+      }
+      for (let i = 0; i < group.entries.length; i += 2) {
+        const pair = group.entries.slice(i, i + 2);
+        const measured = pair.map(measure);
+        const rowHeight = Math.max(...measured.map((m) => m.height));
+        ensure(rowHeight);
+        pair.forEach((entry, k) => drawEntry(entry, COL_X[k], y, measured[k]));
+        y += rowHeight + 7;
+      }
+    });
+  });
+
+  if (page === 0) newPage('REÇETE FÖYÜ');
+
+  // Sayfa numaraları (sağ alt)
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    doc.setFont('DejaVu', 'normal');
+    doc.setFontSize(8);
+    doc.text(String(p), PAGE_W - MARGIN_X, 291, { align: 'right' });
+  }
   return doc.output('blob');
 }

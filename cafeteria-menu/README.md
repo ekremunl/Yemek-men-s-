@@ -7,6 +7,7 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
 ## Sekmeler
 - **Plan:** aylık otomatik menü, hafta görünümü (kaydır), gün kilitleme, haftayı yenile, tek yemek için öneri (🔄), kalori, PDF/Excel dışa aktarma (↓), "Tekrar özeti"
 - **Havuz:** yemek havuzu. **Ana yemekler beş gruba ayrılır:** bakliyat, et, etli sebze, tavuk, etsiz sebze / diğer. Kalori, reçete bağlantısı ve **"yanında olmasın"** (eşlikçi yasağı, ör. mantı ↔ makarna) da buradan.
+- **Reçete föyü (PDF):** Mutfak → Reçeteler ekranındaki PDF düğmesi. Çorbalar, ana yemekler (gruplara ayrılmış), yan yemekler, tamamlayıcılar ve ara öğünler için çift sütunlu, "1 prs" miktarlı föy üretir. Reçetesi olmayan havuz yemekleri boş çizgili şablon olarak eklenir (kapatılabilir); bölümler seçilebilir, sağ üste "EK-1" gibi etiket yazılabilir.
 - **Mutfak:** *Günlük* · *Rapor* (otomatik malzeme hesabı, PDF) · *Reçeteler*
 - **Sipariş:** ürün gir ya da menüden sipariş hesapla, kopyala/paylaş; listedeki bir kaleme dokunarak **ürün adı, miktar ve birimi** düzenleyebilirsiniz (aynı ad + birim varsa kalemler birleşir)
 - **Ayarlar:** **Kişi sayıları** (öğle, akşam, ara öğün; hafta sonu), **Yasaklar** (gün yasakları + hafta sonu yasaklı yemekler), eski uygulamalardan veri alma, yedek/geri yükle, uygulamayı kur

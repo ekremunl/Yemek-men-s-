@@ -1,6 +1,7 @@
 // Çalıştırma:  npx tsx src/lib/mutfak-shopping.test.ts
 import assert from 'node:assert/strict';
 import { computeIngredients, headcountFor } from './shopping';
+import { buildRecipeSheet, formatSheetQty, sheetCounts } from './recipeSheet';
 import { matchRecipes, normalizeName, parseMutfakBackup, parseNameList } from './mutfak';
 import { autoLines, cardLines, emptyKitchenDay, normalizeKitchenDay, recipesForMeal } from './kitchen';
 import { ingredientToOrderItem, orderToText, updateOrderItemAt } from './order';
@@ -103,4 +104,33 @@ assert.equal(merged.length, 2, 'aynı ad + birim varsa kalemler birleşir');
 assert.deepEqual(merged[0], { name: 'Salatalık', qty: 8, unit: 'kg' });
 assert.equal(updateOrderItemAt(base, 0, { name: 'Salatalık', unit: 'Adet' }).length, 3, 'farklı birim ayrı kalem kalır');
 assert.deepEqual(updateOrderItemAt(base, 2, { name: 'Un', qty: 4 })[2], { name: 'Un', qty: 4, unit: 'kg' }, 'yalnızca miktar da düzenlenir');
+// Reçete föyü
+assert.equal(formatSheetQty(10, 'g'), '10gr');
+assert.equal(formatSheetQty(0.125, 'adet'), '0,125 ad');
+assert.equal(formatSheetQty(30, 'ml'), '30ml');
+assert.equal(formatSheetQty(2, 'paket'), '2 paket');
+{
+  const mkItem = (id: string, name: string, category: FoodItem['category'], recipeId?: string, group?: FoodItem['group']): FoodItem => ({ id, name, category, recipeId, group });
+  const items: FoodItem[] = [
+    mkItem('s1', 'Domates Çorbası', 'soups'),
+    mkItem('s2', 'Ezogelin Çorbası', 'soups', 'r1'),
+    mkItem('s3', 'Ezogelin Çorbası', 'soups'), // aynı ad: tek kez
+    mkItem('m1', 'Kuru Fasulye', 'mainCourses', undefined, 'bakliyat'),
+    mkItem('m2', 'Et Sote', 'mainCourses', 'r2', 'et'),
+    mkItem('m3', 'Ayrı Ana', 'mainCourses', 'r2', 'et'), // aynı reçete: tek kez
+  ];
+  const rs: Record<string, LinkedRecipe> = {
+    r1: { id: 'r1', name: 'Ezogelin Çorbası', cat: 'Çorba', ings: [{ name: 'Mercimek', amt: 20, unit: 'g' }] },
+    r2: { id: 'r2', name: 'Et Sote', cat: 'Ana Yemek', ings: [{ name: 'Dana eti', amt: 60, unit: 'g' }] },
+    r3: { id: 'r3', name: 'Sütlaç', cat: 'Tatlı', ings: [{ name: 'Süt', amt: 100, unit: 'ml' }] }, // havuzda yok → tamamlayıcılar
+  };
+  const withBlank = buildRecipeSheet(items, rs, { includeBlank: true });
+  assert.deepEqual(withBlank.map((s) => s.title), ['ÇORBALAR', 'ANA YEMEKLER', 'TAMAMLAYICILAR']);
+  assert.deepEqual(withBlank[0].groups[0].entries.map((e) => [e.title, e.blank]), [['Ezogelin Çorbası', false], ['Domates Çorbası', true]], 'reçeteli önce, boş şablon sonra');
+  assert.deepEqual(withBlank[1].groups.map((g) => g.title), ['BAKLİYAT YEMEKLERİ', 'ET YEMEKLERİ'].map((t) => withBlank[1].groups.find((g) => g.title === t)?.title));
+  assert.deepEqual(sheetCounts(withBlank), { filled: 3, blank: 2 });
+  const onlyFilled = buildRecipeSheet(items, rs, { includeBlank: false });
+  assert.deepEqual(sheetCounts(onlyFilled), { filled: 3, blank: 0 });
+  assert.deepEqual(buildRecipeSheet(items, rs, { includeBlank: true, sections: ['soups'] }).map((s) => s.key), ['soups']);
+}
 console.log('mutfak/shopping testleri geçti');

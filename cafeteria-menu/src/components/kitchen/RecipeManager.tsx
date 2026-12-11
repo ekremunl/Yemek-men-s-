@@ -1,13 +1,14 @@
 // src/components/kitchen/RecipeManager.tsx
 'use client';
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { FileText, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useAppStore } from '@/context/store';
 import type { LinkedRecipe, RecipeIngredient } from '@/types';
 import { RECIPE_CATEGORIES, RECIPE_UNITS } from '@/lib/kitchen';
 import { normalizeName } from '@/lib/mutfak';
 import { cn } from '@/lib/utils';
 import BottomSheet from '@/components/ui/BottomSheet';
+import RecipeSheetExport from './RecipeSheetExport';
 
 interface Draft {
   id?: string;
@@ -40,6 +41,7 @@ export default function RecipeManager() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Hepsi');
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const list = useMemo(() => Object.values(recipes).sort((a, b) => a.name.localeCompare(b.name, 'tr')), [recipes]);
   const categories = useMemo(() => ['Hepsi', ...Array.from(new Set(list.map((r) => r.cat ?? 'Diğer'))).sort((a, b) => a.localeCompare(b, 'tr'))], [list]);
@@ -91,7 +93,11 @@ export default function RecipeManager() {
         <button type="button" onClick={() => setDraft(blankDraft())} className="px-4 min-h-[3rem] flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold active:bg-emerald-500">
           <Plus className="w-4 h-4" /> Yeni
         </button>
+        <button type="button" onClick={() => setExportOpen(true)} aria-label="Reçete föyünü PDF olarak al" className="px-3 min-h-[3rem] flex items-center justify-center rounded-xl bg-slate-700 text-white active:bg-slate-600">
+          <FileText className="w-4 h-4" />
+        </button>
       </div>
+      <RecipeSheetExport open={exportOpen} onClose={() => setExportOpen(false)} />
 
       <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
         {categories.map((c) => (
