@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   FoodItem, DailyMenu, CategoryKey, ConflictWarning, PlannerMealKey, MealCourseField, FourCourseMeal, MainMealKey,
-  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, DEFAULT_PERSONS, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
+  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, DEFAULT_PERSONS, normalizePlanSettings, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
 } from '@/types';
 import { inferMainGroup } from '@/lib/groups';
 import { emptyKitchenDay, normalizeKitchenDay } from '@/lib/kitchen';
@@ -438,7 +438,6 @@ export const useAppStore = create<AppState>()(
           // Silinen yemeği yasak listelerinden de çıkar (boşta kalan kimlik kalmasın).
           planSettings: {
             dayBans: Object.fromEntries(Object.entries(state.planSettings.dayBans).map(([k, v]) => [k, v.filter((e) => e !== `d:${id}`)])),
-            weekendBans: state.planSettings.weekendBans.filter((e) => e !== `d:${id}`),
           },
           menus: state.menus.map((menu) => {
             const normalizedMenu = normalizeMenu(menu);
@@ -737,7 +736,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'cafeteria-menu-store',
-      version: 7,
+      version: 8,
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? localStorage : { getItem: () => null, setItem: () => {}, removeItem: () => {} })),
       migrate: (persistedState: unknown) => {
         if (!persistedState || typeof persistedState !== 'object') return persistedState;
@@ -745,7 +744,7 @@ export const useAppStore = create<AppState>()(
         const state = persistedState as {
           foodItems?: FoodItem[];
           menus?: (DailyMenu | LegacyDailyMenu)[];
-          planSettings?: PlanSettings;
+          planSettings?: { dayBans?: Record<string, string[]>; weekendBans?: string[] };
           persons?: Partial<PersonCounts>;
           ruleSettings?: { weekdayBans?: Record<string, string[]> };
         };
@@ -762,13 +761,12 @@ export const useAppStore = create<AppState>()(
           poultry: ['g:tavuk'], beef: ['g:et', 'g:etli_sebze'], legume: ['g:bakliyat'],
         };
         const dayBans: Record<string, string[]> = { ...(state.planSettings?.dayBans ?? {}) };
-        const weekendBans: string[] = [...(state.planSettings?.weekendBans ?? [])];
         if (!state.planSettings) {
           Object.entries(state.ruleSettings?.weekdayBans ?? {}).forEach(([day, tags]) => {
             const entries = tags.flatMap((t) => TAG_TO_GROUPS[t] ?? []);
             if (!entries.length) return;
-            if (day === '0' || day === '6') weekendBans.push(...entries);
-            else dayBans[day] = Array.from(new Set([...(dayBans[day] ?? []), ...entries]));
+            // Eski kuralda Cumartesi/Pazar ortaktı: iki güne de uygulanır.
+            (day === '0' || day === '6' ? ['0', '6'] : [day]).forEach((d) => (dayBans[d] = Array.from(new Set([...(dayBans[d] ?? []), ...entries]))));
           });
         }
 
@@ -776,7 +774,8 @@ export const useAppStore = create<AppState>()(
           ...state,
           foodItems,
           menus: (state.menus ?? []).map((menu) => normalizeMenu(menu)),
-          planSettings: { dayBans, weekendBans: Array.from(new Set(weekendBans)) },
+          // v8: ortak hafta sonu yasakları kaldırıldı; Cumartesi ve Pazar için ayrı gün yasakları.
+          planSettings: normalizePlanSettings({ dayBans, weekendBans: state.planSettings?.weekendBans }),
           // v7: ara öğün (80) ve hafta sonu (50) kişi sayıları eklendi; eski kayıtlarda yoksa varsayılan gelir.
           persons: { ...DEFAULT_PERSONS, ...(state.persons ?? {}) },
         };

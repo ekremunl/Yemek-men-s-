@@ -1,0 +1,362 @@
+From a738428d01f2c2bffde37b81ccda66f5281f2231 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 16:17:21 +0000
+Subject: [PATCH] =?UTF-8?q?Hafta=20sonu=20yasaklar=C4=B1=20kald=C4=B1r?=
+ =?UTF-8?q?=C4=B1ld=C4=B1:=20Cumartesi=20ve=20Pazar=20i=C3=A7in=20ayr?=
+ =?UTF-8?q?=C4=B1=20g=C3=BCn=20yasaklar=C4=B1?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ cafeteria-menu/README.md                      |  4 +--
+ .../src/components/export/BackupPanel.tsx     |  4 +--
+ .../src/components/settings/BanPanel.tsx      | 27 ++++++++-----------
+ .../src/context/store.integration.test.ts     | 13 ++++-----
+ cafeteria-menu/src/context/store.ts           | 15 +++++------
+ .../src/lib/mutfak-shopping.test.ts           |  2 +-
+ cafeteria-menu/src/lib/scheduler.test.ts      | 23 +++++++++++++---
+ cafeteria-menu/src/lib/scheduler.ts           |  5 ++--
+ cafeteria-menu/src/types/index.ts             | 22 +++++++++++----
+ 9 files changed, 68 insertions(+), 47 deletions(-)
+
+diff --git a/cafeteria-menu/README.md b/cafeteria-menu/README.md
+index e5115da..531c774 100644
+--- a/cafeteria-menu/README.md
++++ b/cafeteria-menu/README.md
+@@ -10,14 +10,14 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
+ - **Reçete föyü (PDF):** Mutfak → Reçeteler ekranındaki PDF düğmesi. Çorbalar, ana yemekler (gruplara ayrılmış), yan yemekler, tamamlayıcılar ve ara öğünler için çift sütunlu, "1 prs" miktarlı föy üretir. Reçetesi olmayan havuz yemekleri boş çizgili şablon olarak eklenir (kapatılabilir); bölümler seçilebilir, sağ üste "EK-1" gibi etiket yazılabilir. Miktarlar **kg** cinsinden yazılır (g ve ml → kg, 1 ml = 1 gr kabul edilir; adet/paket gibi birimler malzeme adının yanında yazılır) ve 1 prs sütununun yanına istenen porsiyon sayıları (varsayılan 190 ve 83 prs) çarpılmış olarak eklenir.
+ - **Mutfak:** *Günlük* · *Rapor* (otomatik malzeme hesabı, PDF) · *Reçeteler*
+ - **Sipariş:** ürün gir ya da menüden sipariş hesapla, kopyala/paylaş; listedeki bir kaleme dokunarak **ürün adı, miktar ve birimi** düzenleyebilirsiniz (aynı ad + birim varsa kalemler birleşir)
+-- **Ayarlar:** **Kişi sayıları** (öğle, akşam, ara öğün; hafta sonu), **Yasaklar** (gün yasakları + hafta sonu yasaklı yemekler), eski uygulamalardan veri alma, yedek/geri yükle, uygulamayı kur
++- **Ayarlar:** **Kişi sayıları** (öğle, akşam, ara öğün; hafta sonu), **Yasaklar** (her gün için ayrı; Cumartesi ve Pazar dahil), eski uygulamalardan veri alma, yedek/geri yükle, uygulamayı kur
+ 
+ ## Menü nasıl üretilir? (grup tabanlı, başka kural yok)
+ 1. Ana yemekler **gruplardan** seçilir. Her hafta (Pzt–Paz) gruplar günlere **eşit dağıtılır**; her hafta farklı günlere düşer
+). Öğle ve akşam aynı gün farklı gruptan olur.
+ 2. Gruptan seçerken **en uzun süredir seçilmemiş** yemek alınır. Geçmiş aylar dahil: gruptaki diğer yemekler seçilmeden
+    aynı yemek tekrar etmez. Çorba, yan yemek, tamamlayıcı ve ara öğün de kendi kategorisinde aynı şekilde döner.
+-3. Tek kural **yasaklardır**: günlere göre (ör. Pazartesi tavuk yok) ve hafta sonu için. Bir grubu yasaklayıp bazı yemekleri
++3. Tek kural **yasaklardır**: günlere göre, her gün ayrı (ör. Pazartesi tavuk yok, Cumartesi bakliyat yok, Pazar serbest). Bir grubu yasaklayıp bazı yemekleri
+    **istisna** olarak serbest bırakabilirsiniz (ör. tavuk yasak, hazır paketli tavuk serbest).
+ 3b. **Eşlikçi yasağı:** bir ana yemeğin yanına gelmemesi gereken çorba / yan yemek / tamamlayıcılar seçilir; aynı öğünde birlikte çıkmazlar (elle seçerken uyarı verir).
+ 4. **Denge (tercih, yasak değil):** uygun aday yoksa gevşer, menü asla boş kalmaz.
+diff --git a/cafeteria-menu/src/components/export/BackupPanel.tsx b/cafeteria-menu/src/components/export/BackupPanel.tsx
+index 41f09a1..4b17688 100644
+--- a/cafeteria-menu/src/components/export/BackupPanel.tsx
++++ b/cafeteria-menu/src/components/export/BackupPanel.tsx
+@@ -3,7 +3,7 @@
+ import { useRef, useState } from 'react';
+ import { DatabaseBackup, Download, Upload, Share2 } from 'lucide-react';
+ import { useAppStore } from '@/context/store';
+-import { DailyMenu, DEFAULT_PERSONS, FoodItem, KitchenDay, LinkedRecipe, OrderItem, PersonCounts, PlanSettings } from '@/types';
++import { DailyMenu, DEFAULT_PERSONS, normalizePlanSettings, FoodItem, KitchenDay, LinkedRecipe, OrderItem, PersonCounts, PlanSettings } from '@/types';
+ 
+ const BACKUP_APP = 'yemekhane-menu-planlayici';
+ const BACKUP_FORMAT = 1;
+@@ -129,7 +129,7 @@ export default function BackupPanel() {
+         currentMonth: incoming.currentMonth,
+         ...(incoming.recipes ? { recipes: incoming.recipes } : {}),
+         ...(incoming.lockedDates ? { lockedDates: incoming.lockedDates } : {}),
+-        ...(incoming.planSettings ? { planSettings: incoming.planSettings } : {}),
++        ...(incoming.planSettings ? { planSettings: normalizePlanSettings(incoming.planSettings) } : {}),
+         ...(incoming.persons ? { persons: { ...DEFAULT_PERSONS, ...incoming.persons } } : {}),
+         ...(incoming.kitchenDays ? { kitchenDays: incoming.kitchenDays } : {}),
+         ...(incoming.orderItems ? { orderItems: incoming.orderItems } : {}),
+diff --git a/cafeteria-menu/src/components/settings/BanPanel.tsx b/cafeteria-menu/src/components/settings/BanPanel.tsx
+index b713596..18b69d1 100644
+--- a/cafeteria-menu/src/components/settings/BanPanel.tsx
++++ b/cafeteria-menu/src/components/settings/BanPanel.tsx
+@@ -6,7 +6,8 @@ import { useAppStore } from '@/context/store';
+ import { MAIN_GROUPS, MAIN_GROUP_LABEL, type BanEntry, type FoodItem, type MainGroup } from '@/types';
+ import { CATEGORY_META } from '@/lib/seedData';
+ 
+-const WEEKDAYS: [string, string][] = [['1', 'Pazartesi'], ['2', 'Salı'], ['3', 'Çarşamba'], ['4', 'Perşembe'], ['5', 'Cuma']];
++// Anahtar: JS getDay(). Hafta Pazartesi'den başlar; Cumartesi ve Pazar ayrı yasak listelerine sahiptir.
++const DAYS: [string, string][] = [['1', 'Pazartesi'], ['2', 'Salı'], ['3', 'Çarşamba'], ['4', 'Perşembe'], ['5', 'Cuma'], ['6', 'Cumartesi'], ['0', 'Pazar']];
+ 
+ interface BanListProps {
+   title: string;
+@@ -16,7 +17,7 @@ interface BanListProps {
+   items: FoodItem[];
+ }
+ 
+-/** Bir günün (ya da hafta sonunun) yasak listesi: grup, tek yemek ya da istisna eklenebilir. */
++/** Bir günün yasak listesi: grup, tek yemek ya da istisna eklenebilir. */
+ function BanList({ title, hint, entries, onChange, items }: BanListProps) {
+   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+   const bannedGroups = entries.filter((e) => e.startsWith('g:')).map((e) => e.slice(2) as MainGroup);
+@@ -84,7 +85,7 @@ function BanList({ title, hint, entries, onChange, items }: BanListProps) {
+   );
+ }
+ 
+-/** Gün yasakları (Pzt–Cum) ve hafta sonu yasaklı yemekler. */
++/** Her gün için ayrı yasak listesi (Pazartesi … Pazar). */
+ export default function BanPanel() {
+   const planSettings = useAppStore((s) => s.planSettings);
+   const setPlanSettings = useAppStore((s) => s.setPlanSettings);
+@@ -104,21 +105,15 @@ export default function BanPanel() {
+         <h3 className="text-base font-semibold text-white">Yasaklar</h3>
+       </div>
+       <p className="text-sm text-white/50 leading-relaxed">
+-        Menü üretici başka kural tanımaz; yalnızca buradaki yasaklara uyar. Bir grubun tamamını ya da tek tek yemekleri yasaklayabilirsiniz.
++        Menü üretici başka kural tanımaz; yalnızca buradaki yasaklara uyar. Her gün için (Cumartesi ve Pazar dahil) ayrı yasak koyabilirsiniz: bir grubun tamamını ya da tek tek yemekleri.
++        Bir grubu yasaklayıp bazı yemekleri serbest bırakmak için önce grubu ekleyin, sonra "İstisna" bölümünden serbest kalacak yemeği seçin (ör. tavuk yasak, hazır paketli tavuk serbest).
+       </p>
+ 
+-      <BanList
+-        title="Hafta sonu yasaklı yemekler (Cumartesi ve Pazar)"
+-        hint='Örn. "Bakliyat yemekleri" grubu yasak. Bir grubu yasaklayıp bazı yemekleri serbest bırakmak için önce grubu ekleyin, sonra "İstisna" bölümünden serbest kalacak yemeği seçin (ör. tavuk yasak, hazır paketli tavuk serbest).'
+-        entries={planSettings.weekendBans ?? []}
+-        onChange={(next) => setPlanSettings({ weekendBans: next })}
+-        items={foodItems}
+-      />
+-
+-      <div className="border-t border-white/10 pt-4 space-y-4">
+-        <p className="text-sm font-semibold text-white/80">Gün yasakları</p>
+-        {WEEKDAYS.map(([day, label]) => (
+-          <BanList key={day} title={label} entries={planSettings.dayBans?.[day] ?? []} onChange={(next) => setDay(day, next)} items={foodItems} />
++      <div className="space-y-4">
++        {DAYS.map(([day, label]) => (
++          <div key={day} className={day === '6' ? 'border-t border-white/10 pt-4' : undefined}>
++            <BanList title={label} entries={planSettings.dayBans?.[day] ?? []} onChange={(next) => setDay(day, next)} items={foodItems} />
++          </div>
+         ))}
+       </div>
+     </section>
+diff --git a/cafeteria-menu/src/context/store.integration.test.ts b/cafeteria-menu/src/context/store.integration.test.ts
+index f8c6ce7..e3a14a4 100644
+--- a/cafeteria-menu/src/context/store.integration.test.ts
++++ b/cafeteria-menu/src/context/store.integration.test.ts
+@@ -50,7 +50,7 @@ async function main() {
+ 
+   console.log('store entegrasyon testleri');
+ 
+-  test('Migration (v4→v7): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
++  test('Migration (v4→v8): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
+     const mains = state().foodItems.filter((i) => i.category === 'mainCourses');
+     const kuruFasulye = mains.find((i) => i.name === 'Kuru Fasulye')!;
+     const sote = mains.find((i) => i.name === 'Tavuk Sote')!;
+@@ -59,7 +59,8 @@ async function main() {
+     assert.ok(mains.every((i) => i.group), 'tüm ana yemeklerin grubu olmalı');
+     assert.equal(mains.find((i) => i.name === 'Mantı')!.group, 'diger');
+     assert.deepEqual(state().planSettings.dayBans['1'], ['g:tavuk']);
+-    assert.deepEqual(state().planSettings.weekendBans, ['g:bakliyat']);
++    assert.deepEqual(state().planSettings.dayBans['6'], ['g:bakliyat'], 'eski ortak hafta sonu kuralı Cumartesi listesine');
++    assert.deepEqual(state().planSettings.dayBans['0'], ['g:bakliyat'], '… ve Pazar listesine kopyalanır');
+   });
+ 
+   test('generateBalancedMonthMenus: ay dolu, yasaklara uyulur, hata yok', () => {
+@@ -106,10 +107,10 @@ async function main() {
+ 
+   test('removeFoodItem: menülerden ve yasak listelerinden temizlenir; geri alınabilir', () => {
+     const victim = state().foodItems.find((i) => i.name === 'Mantı' || i.category === 'mainCourses')!;
+-    state().setPlanSettings({ weekendBans: [...state().planSettings.weekendBans, `d:${victim.id}`] });
++    state().setPlanSettings({ dayBans: { ...state().planSettings.dayBans, '0': [...(state().planSettings.dayBans['0'] ?? []), `d:${victim.id}`] } });
+     state().removeFoodItem(victim.id);
+     assert.ok(!state().foodItems.some((i) => i.id === victim.id));
+-    assert.ok(!state().planSettings.weekendBans.includes(`d:${victim.id}`));
++    assert.ok(!(state().planSettings.dayBans['0'] ?? []).includes(`d:${victim.id}`));
+     assert.ok(state().menus.every((m) => !getAllMenuItemIds(m).includes(victim.id)));
+     const undo = state().toasts.find((t) => t.action?.label === 'Geri al');
+     assert.ok(undo, 'geri al bildirimi yok');
+@@ -159,9 +160,9 @@ async function main() {
+     assert.deepEqual(state().foodItems.find((i) => i.id === manti.id)!.bannedCompanions ?? [], []);
+   });
+ 
+-  test('persist: localStorage kaydı v7, planSettings ve kişi sayıları içerir', () => {
++  test('persist: localStorage kaydı v8, planSettings ve kişi sayıları içerir', () => {
+     const saved = JSON.parse(memory.get(STORAGE_KEY)!);
+-    assert.equal(saved.version, 7);
++    assert.equal(saved.version, 8);
+     assert.deepEqual(saved.state.persons, { lunch: 100, dinner: 100, snack: 80, weekend: 50 });
+     assert.ok(saved.state.planSettings);
+     assert.ok(Array.isArray(saved.state.foodItems));
+diff --git a/cafeteria-menu/src/context/store.ts b/cafeteria-menu/src/context/store.ts
+index c2de7e2..9f42a94 100644
+--- a/cafeteria-menu/src/context/store.ts
++++ b/cafeteria-menu/src/context/store.ts
+@@ -4,7 +4,7 @@ import { create } from 'zustand';
+ import { persist, createJSONStorage } from 'zustand/middleware';
+ import {
+   FoodItem, DailyMenu, CategoryKey, ConflictWarning, PlannerMealKey, MealCourseField, FourCourseMeal, MainMealKey,
+-  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, DEFAULT_PERSONS, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
++  LinkedRecipe, PlanSettings, DEFAULT_PLAN_SETTINGS, DEFAULT_PERSONS, normalizePlanSettings, PersonCounts, ActiveTab, KitchenDay, OrderItem, MainGroup,
+ } from '@/types';
+ import { inferMainGroup } from '@/lib/groups';
+ import { emptyKitchenDay, normalizeKitchenDay } from '@/lib/kitchen';
+@@ -438,7 +438,6 @@ export const useAppStore = create<AppState>()(
+           // Silinen yemeği yasak listelerinden de çıkar (boşta kalan kimlik kalmasın).
+           planSettings: {
+             dayBans: Object.fromEntries(Object.entries(state.planSettings.dayBans).map(([k, v]) => [k, v.filter((e) => e !== `d:${id}`)])),
+-            weekendBans: state.planSettings.weekendBans.filter((e) => e !== `d:${id}`),
+           },
+           menus: state.menus.map((menu) => {
+             const normalizedMenu = normalizeMenu(menu);
+@@ -737,7 +736,7 @@ export const useAppStore = create<AppState>()(
+     }),
+     {
+       name: 'cafeteria-menu-store',
+-      version: 7,
++      version: 8,
+       storage: createJSONStorage(() => (typeof window !== 'undefined' ? localStorage : { getItem: () => null, setItem: () => {}, removeItem: () => {} })),
+       migrate: (persistedState: unknown) => {
+         if (!persistedState || typeof persistedState !== 'object') return persistedState;
+@@ -745,7 +744,7 @@ export const useAppStore = create<AppState>()(
+         const state = persistedState as {
+           foodItems?: FoodItem[];
+           menus?: (DailyMenu | LegacyDailyMenu)[];
+-          planSettings?: PlanSettings;
++          planSettings?: { dayBans?: Record<string, string[]>; weekendBans?: string[] };
+           persons?: Partial<PersonCounts>;
+           ruleSettings?: { weekdayBans?: Record<string, string[]> };
+         };
+@@ -762,13 +761,12 @@ export const useAppStore = create<AppState>()(
+           poultry: ['g:tavuk'], beef: ['g:et', 'g:etli_sebze'], legume: ['g:bakliyat'],
+         };
+         const dayBans: Record<string, string[]> = { ...(state.planSettings?.dayBans ?? {}) };
+-        const weekendBans: string[] = [...(state.planSettings?.weekendBans ?? [])];
+         if (!state.planSettings) {
+           Object.entries(state.ruleSettings?.weekdayBans ?? {}).forEach(([day, tags]) => {
+             const entries = tags.flatMap((t) => TAG_TO_GROUPS[t] ?? []);
+             if (!entries.length) return;
+-            if (day === '0' || day === '6') weekendBans.push(...entries);
+-            else dayBans[day] = Array.from(new Set([...(dayBans[day] ?? []), ...entries]));
++            // Eski kuralda Cumartesi/Pazar ortaktı: iki güne de uygulanır.
++            (day === '0' || day === '6' ? ['0', '6'] : [day]).forEach((d) => (dayBans[d] = Array.from(new Set([...(dayBans[d] ?? []), ...entries]))));
+           });
+         }
+ 
+@@ -776,7 +774,8 @@ export const useAppStore = create<AppState>()(
+           ...state,
+           foodItems,
+           menus: (state.menus ?? []).map((menu) => normalizeMenu(menu)),
+-          planSettings: { dayBans, weekendBans: Array.from(new Set(weekendBans)) },
++          // v8: ortak hafta sonu yasakları kaldırıldı; Cumartesi ve Pazar için ayrı gün yasakları.
++          planSettings: normalizePlanSettings({ dayBans, weekendBans: state.planSettings?.weekendBans }),
+           // v7: ara öğün (80) ve hafta sonu (50) kişi sayıları eklendi; eski kayıtlarda yoksa varsayılan gelir.
+           persons: { ...DEFAULT_PERSONS, ...(state.persons ?? {}) },
+         };
+diff --git a/cafeteria-menu/src/lib/mutfak-shopping.test.ts b/cafeteria-menu/src/lib/mutfak-shopping.test.ts
+index b34900f..8c0b66f 100644
+--- a/cafeteria-menu/src/lib/mutfak-shopping.test.ts
++++ b/cafeteria-menu/src/lib/mutfak-shopping.test.ts
+@@ -73,7 +73,7 @@ assert.throws(() => parseMutfakBackup('{"foo":1}'));
+ assert.equal(parseMutfakBackup(JSON.stringify({ recipes: [recipes.r1], days: {} })).recipes.length, 1);
+ 
+ // Tek yemek değiştirme: öneriler kurallara uyar, mevcut seçim hariç
+-const ev = evaluateCandidates(SEED_DATA, [], '2026-11-04', 'lunch', 'mainCourse', { dayBans: {}, weekendBans: [] });
++const ev = evaluateCandidates(SEED_DATA, [], '2026-11-04', 'lunch', 'mainCourse', { dayBans: {} });
+ assert.ok(ev.ranked.length > 0);
+ assert.ok(ev.ranked.every((id) => SEED_DATA.find((f) => f.id === id)!.category === 'mainCourses'));
+ // Kişi sayıları: ara öğün 80; hafta sonu (Cmt/Paz) tüm öğünler 50
+diff --git a/cafeteria-menu/src/lib/scheduler.test.ts b/cafeteria-menu/src/lib/scheduler.test.ts
+index 3d831f1..8dcdb56 100644
+--- a/cafeteria-menu/src/lib/scheduler.test.ts
++++ b/cafeteria-menu/src/lib/scheduler.test.ts
+@@ -2,7 +2,7 @@
+ import assert from 'node:assert/strict';
+ import { scheduleMonth, banReason, mondayOf, MAX_LEGUME_PER_WEEK } from './scheduler';
+ import { SEED_DATA } from './seedData';
+-import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS } from '@/types';
++import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS, normalizePlanSettings } from '@/types';
+ import type { DailyMenu, MainGroup, PlanSettings } from '@/types';
+ 
+ const byId = new Map(SEED_DATA.map((i) => [i.id, i]));
+@@ -61,9 +61,9 @@ MAIN_GROUPS.forEach((g) => {
+ 
+ // 5) Gün yasağı: Pazartesi tavuk yok. Hafta sonu: bakliyat grubu + tek tek yemek yasağı.
+ const chickenPackaged = SEED_DATA.find((i) => i.group === 'tavuk')!;
++const weekendList = ['g:bakliyat', ...SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id).map((i) => `d:${i.id}`)];
+ const settings: PlanSettings = {
+-  dayBans: { '1': ['g:tavuk'] },
+-  weekendBans: ['g:bakliyat', ...SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id).map((i) => `d:${i.id}`)],
++  dayBans: { '1': ['g:tavuk'], '6': weekendList, '0': weekendList },
+ };
+ for (const seed of [1, 2, 3]) {
+   const R = scheduleMonth({ items: SEED_DATA, year: 2026, month: 10, existingMenus: [], settings, seed });
+@@ -85,7 +85,8 @@ assert.equal(banReason(legume, '2026-11-04', settings), null); // Çarşamba
+ 
+ // 5b) İstisna: tavuk grubu hafta sonu yasak, yalnızca bir (paketli) tavuk yemeği serbest.
+ {
+-  const exceptionSettings: PlanSettings = { dayBans: {}, weekendBans: ['g:tavuk', `a:${chickenPackaged.id}`] };
++  const exceptionList = ['g:tavuk', `a:${chickenPackaged.id}`];
++  const exceptionSettings: PlanSettings = { dayBans: { '6': exceptionList, '0': exceptionList } };
+   const others = SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id);
+   assert.equal(banReason(chickenPackaged, '2026-11-07', exceptionSettings), null);
+   others.forEach((i) => assert.ok(banReason(i, '2026-11-07', exceptionSettings), i.name));
+@@ -183,4 +184,18 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
+   }
+ }
+ 
++
++// 6) Cumartesi ve Pazar ayrı yasaklar; eski ortak "hafta sonu" listesi iki güne kopyalanır.
++{
++  const sat = SEED_DATA.find((i) => i.group === 'bakliyat')!;
++  const split: PlanSettings = { dayBans: { '6': [`d:${sat.id}`] } };
++  assert.ok(banReason(sat, '2026-11-07', split), 'Cumartesi yasak');
++  assert.equal(banReason(sat, '2026-11-08', split), null, 'Pazar serbest');
++  assert.ok(banReason(sat, '2026-11-07', split)!.startsWith('Cumartesi'), 'gerekçe günü adıyla söyler');
++  const legacy = normalizePlanSettings({ dayBans: { '1': ['g:tavuk'], '6': ['g:et'] }, weekendBans: ['g:bakliyat'] });
++  assert.deepEqual(legacy.dayBans, { '1': ['g:tavuk'], '6': ['g:et', 'g:bakliyat'], '0': ['g:bakliyat'] });
++  assert.equal('weekendBans' in legacy, false);
++  assert.deepEqual(normalizePlanSettings(null), { dayBans: {} });
++}
++
+ console.log('zamanlayıcı testleri geçti');
+diff --git a/cafeteria-menu/src/lib/scheduler.ts b/cafeteria-menu/src/lib/scheduler.ts
+index 00ac65b..7cee4bd 100644
+--- a/cafeteria-menu/src/lib/scheduler.ts
++++ b/cafeteria-menu/src/lib/scheduler.ts
+@@ -86,9 +86,8 @@ export function mondayOf(date: string): string {
+ /** Bu yemek bu tarihte yasaklıysa nedenini, değilse null döner. */
+ export function banReason(item: FoodItem, date: string, settings: PlanSettings): string | null {
+   const dow = dowOf(date);
+-  const weekend = dow === 0 || dow === 6;
+-  const entries = weekend ? settings.weekendBans ?? [] : settings.dayBans?.[String(dow)] ?? [];
+-  const where = weekend ? 'hafta sonu' : ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
++  const entries = settings.dayBans?.[String(dow)] ?? [];
++  const where = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
+   const exempt = entries.includes(`a:${item.id}`);
+   for (const entry of entries) {
+     if (entry === `d:${item.id}`) return `${where} günü yasaklı`;
+diff --git a/cafeteria-menu/src/types/index.ts b/cafeteria-menu/src/types/index.ts
+index 4486e57..6935149 100644
+--- a/cafeteria-menu/src/types/index.ts
++++ b/cafeteria-menu/src/types/index.ts
+@@ -74,15 +74,27 @@ export const MAIN_GROUP_LABEL: Record<MainGroup, string> = {
+  */
+ export type BanEntry = string;
+ 
+-/** Gün yasakları ve hafta sonu yasaklı yemekler. */
++/** Gün yasakları: her haftanın günü için ayrı liste. */
+ export interface PlanSettings {
+-  /** Pazartesi–Cuma yasakları. Anahtar: JS getDay() ("1" = Pazartesi … "5" = Cuma). */
++  /** Anahtar: JS getDay() ("1" = Pazartesi … "5" = Cuma, "6" = Cumartesi, "0" = Pazar). */
+   dayBans: Record<string, BanEntry[]>;
+-  /** Cumartesi ve Pazar için ortak yasaklı yemekler / gruplar. */
+-  weekendBans: BanEntry[];
+ }
+ 
+-export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {}, weekendBans: [] };
++export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {} };
++
++/**
++ * Kayıtlı / yedeklenmiş ayarları güncel biçime getirir.
++ * Eski sürümlerdeki ortak "hafta sonu yasakları" (`weekendBans`) Cumartesi ve Pazar listelerine kopyalanır.
++ */
++export function normalizePlanSettings(raw?: { dayBans?: Record<string, BanEntry[]>; weekendBans?: BanEntry[] } | null): PlanSettings {
++  const dayBans: Record<string, BanEntry[]> = {};
++  Object.entries(raw?.dayBans ?? {}).forEach(([day, entries]) => {
++    if (entries?.length) dayBans[day] = Array.from(new Set(entries));
++  });
++  const legacy = raw?.weekendBans ?? [];
++  if (legacy.length) ['6', '0'].forEach((day) => (dayBans[day] = Array.from(new Set([...(dayBans[day] ?? []), ...legacy]))));
++  return { dayBans };
++}
+ 
+ /** Malzeme / üretim listesi için kişi sayıları. */
+ export interface PersonCounts {
+-- 
+2.43.0
+

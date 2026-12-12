@@ -6,7 +6,8 @@ import { useAppStore } from '@/context/store';
 import { MAIN_GROUPS, MAIN_GROUP_LABEL, type BanEntry, type FoodItem, type MainGroup } from '@/types';
 import { CATEGORY_META } from '@/lib/seedData';
 
-const WEEKDAYS: [string, string][] = [['1', 'Pazartesi'], ['2', 'Salı'], ['3', 'Çarşamba'], ['4', 'Perşembe'], ['5', 'Cuma']];
+// Anahtar: JS getDay(). Hafta Pazartesi'den başlar; Cumartesi ve Pazar ayrı yasak listelerine sahiptir.
+const DAYS: [string, string][] = [['1', 'Pazartesi'], ['2', 'Salı'], ['3', 'Çarşamba'], ['4', 'Perşembe'], ['5', 'Cuma'], ['6', 'Cumartesi'], ['0', 'Pazar']];
 
 interface BanListProps {
   title: string;
@@ -16,7 +17,7 @@ interface BanListProps {
   items: FoodItem[];
 }
 
-/** Bir günün (ya da hafta sonunun) yasak listesi: grup, tek yemek ya da istisna eklenebilir. */
+/** Bir günün yasak listesi: grup, tek yemek ya da istisna eklenebilir. */
 function BanList({ title, hint, entries, onChange, items }: BanListProps) {
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const bannedGroups = entries.filter((e) => e.startsWith('g:')).map((e) => e.slice(2) as MainGroup);
@@ -84,7 +85,7 @@ function BanList({ title, hint, entries, onChange, items }: BanListProps) {
   );
 }
 
-/** Gün yasakları (Pzt–Cum) ve hafta sonu yasaklı yemekler. */
+/** Her gün için ayrı yasak listesi (Pazartesi … Pazar). */
 export default function BanPanel() {
   const planSettings = useAppStore((s) => s.planSettings);
   const setPlanSettings = useAppStore((s) => s.setPlanSettings);
@@ -104,21 +105,15 @@ export default function BanPanel() {
         <h3 className="text-base font-semibold text-white">Yasaklar</h3>
       </div>
       <p className="text-sm text-white/50 leading-relaxed">
-        Menü üretici başka kural tanımaz; yalnızca buradaki yasaklara uyar. Bir grubun tamamını ya da tek tek yemekleri yasaklayabilirsiniz.
+        Menü üretici başka kural tanımaz; yalnızca buradaki yasaklara uyar. Her gün için (Cumartesi ve Pazar dahil) ayrı yasak koyabilirsiniz: bir grubun tamamını ya da tek tek yemekleri.
+        Bir grubu yasaklayıp bazı yemekleri serbest bırakmak için önce grubu ekleyin, sonra "İstisna" bölümünden serbest kalacak yemeği seçin (ör. tavuk yasak, hazır paketli tavuk serbest).
       </p>
 
-      <BanList
-        title="Hafta sonu yasaklı yemekler (Cumartesi ve Pazar)"
-        hint='Örn. "Bakliyat yemekleri" grubu yasak. Bir grubu yasaklayıp bazı yemekleri serbest bırakmak için önce grubu ekleyin, sonra "İstisna" bölümünden serbest kalacak yemeği seçin (ör. tavuk yasak, hazır paketli tavuk serbest).'
-        entries={planSettings.weekendBans ?? []}
-        onChange={(next) => setPlanSettings({ weekendBans: next })}
-        items={foodItems}
-      />
-
-      <div className="border-t border-white/10 pt-4 space-y-4">
-        <p className="text-sm font-semibold text-white/80">Gün yasakları</p>
-        {WEEKDAYS.map(([day, label]) => (
-          <BanList key={day} title={label} entries={planSettings.dayBans?.[day] ?? []} onChange={(next) => setDay(day, next)} items={foodItems} />
+      <div className="space-y-4">
+        {DAYS.map(([day, label]) => (
+          <div key={day} className={day === '6' ? 'border-t border-white/10 pt-4' : undefined}>
+            <BanList title={label} entries={planSettings.dayBans?.[day] ?? []} onChange={(next) => setDay(day, next)} items={foodItems} />
+          </div>
         ))}
       </div>
     </section>

@@ -86,9 +86,8 @@ export function mondayOf(date: string): string {
 /** Bu yemek bu tarihte yasaklıysa nedenini, değilse null döner. */
 export function banReason(item: FoodItem, date: string, settings: PlanSettings): string | null {
   const dow = dowOf(date);
-  const weekend = dow === 0 || dow === 6;
-  const entries = weekend ? settings.weekendBans ?? [] : settings.dayBans?.[String(dow)] ?? [];
-  const where = weekend ? 'hafta sonu' : ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
+  const entries = settings.dayBans?.[String(dow)] ?? [];
+  const where = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
   const exempt = entries.includes(`a:${item.id}`);
   for (const entry of entries) {
     if (entry === `d:${item.id}`) return `${where} günü yasaklı`;

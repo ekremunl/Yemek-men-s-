@@ -74,15 +74,27 @@ export const MAIN_GROUP_LABEL: Record<MainGroup, string> = {
  */
 export type BanEntry = string;
 
-/** Gün yasakları ve hafta sonu yasaklı yemekler. */
+/** Gün yasakları: her haftanın günü için ayrı liste. */
 export interface PlanSettings {
-  /** Pazartesi–Cuma yasakları. Anahtar: JS getDay() ("1" = Pazartesi … "5" = Cuma). */
+  /** Anahtar: JS getDay() ("1" = Pazartesi … "5" = Cuma, "6" = Cumartesi, "0" = Pazar). */
   dayBans: Record<string, BanEntry[]>;
-  /** Cumartesi ve Pazar için ortak yasaklı yemekler / gruplar. */
-  weekendBans: BanEntry[];
 }
 
-export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {}, weekendBans: [] };
+export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {} };
+
+/**
+ * Kayıtlı / yedeklenmiş ayarları güncel biçime getirir.
+ * Eski sürümlerdeki ortak "hafta sonu yasakları" (`weekendBans`) Cumartesi ve Pazar listelerine kopyalanır.
+ */
+export function normalizePlanSettings(raw?: { dayBans?: Record<string, BanEntry[]>; weekendBans?: BanEntry[] } | null): PlanSettings {
+  const dayBans: Record<string, BanEntry[]> = {};
+  Object.entries(raw?.dayBans ?? {}).forEach(([day, entries]) => {
+    if (entries?.length) dayBans[day] = Array.from(new Set(entries));
+  });
+  const legacy = raw?.weekendBans ?? [];
+  if (legacy.length) ['6', '0'].forEach((day) => (dayBans[day] = Array.from(new Set([...(dayBans[day] ?? []), ...legacy]))));
+  return { dayBans };
+}
 
 /** Malzeme / üretim listesi için kişi sayıları. */
 export interface PersonCounts {

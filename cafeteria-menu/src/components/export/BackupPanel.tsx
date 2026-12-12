@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { DatabaseBackup, Download, Upload, Share2 } from 'lucide-react';
 import { useAppStore } from '@/context/store';
-import { DailyMenu, DEFAULT_PERSONS, FoodItem, KitchenDay, LinkedRecipe, OrderItem, PersonCounts, PlanSettings } from '@/types';
+import { DailyMenu, DEFAULT_PERSONS, normalizePlanSettings, FoodItem, KitchenDay, LinkedRecipe, OrderItem, PersonCounts, PlanSettings } from '@/types';
 
 const BACKUP_APP = 'yemekhane-menu-planlayici';
 const BACKUP_FORMAT = 1;
@@ -129,7 +129,7 @@ export default function BackupPanel() {
         currentMonth: incoming.currentMonth,
         ...(incoming.recipes ? { recipes: incoming.recipes } : {}),
         ...(incoming.lockedDates ? { lockedDates: incoming.lockedDates } : {}),
-        ...(incoming.planSettings ? { planSettings: incoming.planSettings } : {}),
+        ...(incoming.planSettings ? { planSettings: normalizePlanSettings(incoming.planSettings) } : {}),
         ...(incoming.persons ? { persons: { ...DEFAULT_PERSONS, ...incoming.persons } } : {}),
         ...(incoming.kitchenDays ? { kitchenDays: incoming.kitchenDays } : {}),
         ...(incoming.orderItems ? { orderItems: incoming.orderItems } : {}),

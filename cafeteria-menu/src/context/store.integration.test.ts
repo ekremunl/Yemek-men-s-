@@ -50,7 +50,7 @@ async function main() {
 
   console.log('store entegrasyon testleri');
 
-  test('Migration (v4→v7): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
+  test('Migration (v4→v8): ana yemeklere grup atanır (uymayanlar "diğer"), eski etiket yasakları gruba çevrilir', () => {
     const mains = state().foodItems.filter((i) => i.category === 'mainCourses');
     const kuruFasulye = mains.find((i) => i.name === 'Kuru Fasulye')!;
     const sote = mains.find((i) => i.name === 'Tavuk Sote')!;
@@ -59,7 +59,8 @@ async function main() {
     assert.ok(mains.every((i) => i.group), 'tüm ana yemeklerin grubu olmalı');
     assert.equal(mains.find((i) => i.name === 'Mantı')!.group, 'diger');
     assert.deepEqual(state().planSettings.dayBans['1'], ['g:tavuk']);
-    assert.deepEqual(state().planSettings.weekendBans, ['g:bakliyat']);
+    assert.deepEqual(state().planSettings.dayBans['6'], ['g:bakliyat'], 'eski ortak hafta sonu kuralı Cumartesi listesine');
+    assert.deepEqual(state().planSettings.dayBans['0'], ['g:bakliyat'], '… ve Pazar listesine kopyalanır');
   });
 
   test('generateBalancedMonthMenus: ay dolu, yasaklara uyulur, hata yok', () => {
@@ -106,10 +107,10 @@ async function main() {
 
   test('removeFoodItem: menülerden ve yasak listelerinden temizlenir; geri alınabilir', () => {
     const victim = state().foodItems.find((i) => i.name === 'Mantı' || i.category === 'mainCourses')!;
-    state().setPlanSettings({ weekendBans: [...state().planSettings.weekendBans, `d:${victim.id}`] });
+    state().setPlanSettings({ dayBans: { ...state().planSettings.dayBans, '0': [...(state().planSettings.dayBans['0'] ?? []), `d:${victim.id}`] } });
     state().removeFoodItem(victim.id);
     assert.ok(!state().foodItems.some((i) => i.id === victim.id));
-    assert.ok(!state().planSettings.weekendBans.includes(`d:${victim.id}`));
+    assert.ok(!(state().planSettings.dayBans['0'] ?? []).includes(`d:${victim.id}`));
     assert.ok(state().menus.every((m) => !getAllMenuItemIds(m).includes(victim.id)));
     const undo = state().toasts.find((t) => t.action?.label === 'Geri al');
     assert.ok(undo, 'geri al bildirimi yok');
@@ -159,9 +160,9 @@ async function main() {
     assert.deepEqual(state().foodItems.find((i) => i.id === manti.id)!.bannedCompanions ?? [], []);
   });
 
-  test('persist: localStorage kaydı v7, planSettings ve kişi sayıları içerir', () => {
+  test('persist: localStorage kaydı v8, planSettings ve kişi sayıları içerir', () => {
     const saved = JSON.parse(memory.get(STORAGE_KEY)!);
-    assert.equal(saved.version, 7);
+    assert.equal(saved.version, 8);
     assert.deepEqual(saved.state.persons, { lunch: 100, dinner: 100, snack: 80, weekend: 50 });
     assert.ok(saved.state.planSettings);
     assert.ok(Array.isArray(saved.state.foodItems));

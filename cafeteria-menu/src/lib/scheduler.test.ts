@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { scheduleMonth, banReason, mondayOf, MAX_LEGUME_PER_WEEK } from './scheduler';
 import { SEED_DATA } from './seedData';
-import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS } from '@/types';
+import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS, normalizePlanSettings } from '@/types';
 import type { DailyMenu, MainGroup, PlanSettings } from '@/types';
 
 const byId = new Map(SEED_DATA.map((i) => [i.id, i]));
@@ -61,9 +61,9 @@ MAIN_GROUPS.forEach((g) => {
 
 // 5) Gün yasağı: Pazartesi tavuk yok. Hafta sonu: bakliyat grubu + tek tek yemek yasağı.
 const chickenPackaged = SEED_DATA.find((i) => i.group === 'tavuk')!;
+const weekendList = ['g:bakliyat', ...SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id).map((i) => `d:${i.id}`)];
 const settings: PlanSettings = {
-  dayBans: { '1': ['g:tavuk'] },
-  weekendBans: ['g:bakliyat', ...SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id).map((i) => `d:${i.id}`)],
+  dayBans: { '1': ['g:tavuk'], '6': weekendList, '0': weekendList },
 };
 for (const seed of [1, 2, 3]) {
   const R = scheduleMonth({ items: SEED_DATA, year: 2026, month: 10, existingMenus: [], settings, seed });
@@ -85,7 +85,8 @@ assert.equal(banReason(legume, '2026-11-04', settings), null); // Çarşamba
 
 // 5b) İstisna: tavuk grubu hafta sonu yasak, yalnızca bir (paketli) tavuk yemeği serbest.
 {
-  const exceptionSettings: PlanSettings = { dayBans: {}, weekendBans: ['g:tavuk', `a:${chickenPackaged.id}`] };
+  const exceptionList = ['g:tavuk', `a:${chickenPackaged.id}`];
+  const exceptionSettings: PlanSettings = { dayBans: { '6': exceptionList, '0': exceptionList } };
   const others = SEED_DATA.filter((i) => i.group === 'tavuk' && i.id !== chickenPackaged.id);
   assert.equal(banReason(chickenPackaged, '2026-11-07', exceptionSettings), null);
   others.forEach((i) => assert.ok(banReason(i, '2026-11-07', exceptionSettings), i.name));
@@ -181,6 +182,20 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
       );
     });
   }
+}
+
+
+// 6) Cumartesi ve Pazar ayrı yasaklar; eski ortak "hafta sonu" listesi iki güne kopyalanır.
+{
+  const sat = SEED_DATA.find((i) => i.group === 'bakliyat')!;
+  const split: PlanSettings = { dayBans: { '6': [`d:${sat.id}`] } };
+  assert.ok(banReason(sat, '2026-11-07', split), 'Cumartesi yasak');
+  assert.equal(banReason(sat, '2026-11-08', split), null, 'Pazar serbest');
+  assert.ok(banReason(sat, '2026-11-07', split)!.startsWith('Cumartesi'), 'gerekçe günü adıyla söyler');
+  const legacy = normalizePlanSettings({ dayBans: { '1': ['g:tavuk'], '6': ['g:et'] }, weekendBans: ['g:bakliyat'] });
+  assert.deepEqual(legacy.dayBans, { '1': ['g:tavuk'], '6': ['g:et', 'g:bakliyat'], '0': ['g:bakliyat'] });
+  assert.equal('weekendBans' in legacy, false);
+  assert.deepEqual(normalizePlanSettings(null), { dayBans: {} });
 }
 
 console.log('zamanlayıcı testleri geçti');
