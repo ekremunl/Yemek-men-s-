@@ -19,8 +19,9 @@ export const SHEET_SECTION_ORDER: SheetSectionKey[] = ['soups', 'mainCourses', '
 
 export interface SheetRow {
   name: string;
-  /** Örn. "10gr", "1,5 ad". */
-  qty: string;
+  /** 1 kişilik miktar ve reçetedeki birim (g, ml, adet…). */
+  amt: number;
+  unit: string;
 }
 export interface SheetEntry {
   title: string;
@@ -45,13 +46,30 @@ export interface RecipeSheetOptions {
   sections?: SheetSectionKey[];
 }
 
-const UNIT_LABEL: Record<string, string> = { g: 'gr', adet: 'ad' };
+const UNIT_LABEL: Record<string, string> = { adet: 'ad' };
 
-/** 10 g → "10gr"; 1.5 adet → "1,5 ad"; 2 L → "2L". */
-export function formatSheetQty(amt: number, unit: string): string {
-  const num = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3, useGrouping: false }).format(amt);
-  const label = UNIT_LABEL[unit] ?? unit;
-  return label === 'adet' || label === 'ad' || label.length > 2 ? `${num} ${label}` : `${num}${label}`;
+/**
+ * Miktarı kg'a çevirir: g → kg (÷1000), kg aynen; ml / L sıvılar için 1 L = 1 kg kabul edilir.
+ * adet, paket, kutu, dilim gibi tartıya çevrilemeyen birimler olduğu gibi kalır.
+ */
+export function toKg(amt: number, unit: string): { value: number; unit: string } {
+  switch (unit) {
+    case 'g':
+    case 'ml':
+      return { value: amt / 1000, unit: 'kg' };
+    case 'kg':
+    case 'L':
+      return { value: amt, unit: 'kg' };
+    default:
+      return { value: amt, unit: UNIT_LABEL[unit] ?? unit };
+  }
+}
+
+/** Satırın `portions` kişilik miktarı: kg için "1,900", tartıya çevrilemeyenler için "23,75 ad". */
+export function formatSheetQty(row: Pick<SheetRow, 'amt' | 'unit'>, portions = 1): string {
+  const { value, unit } = toKg(row.amt * portions, row.unit);
+  if (unit === 'kg') return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 4, useGrouping: false }).format(value);
+  return `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3, useGrouping: false }).format(value)} ${unit}`;
 }
 
 /** Reçete kategorisinden (serbest metin) bölüm tahmini: havuzda karşılığı olmayan reçeteler için. */
@@ -71,7 +89,7 @@ const byTitle = (a: SheetEntry, b: SheetEntry) => Number(a.blank) - Number(b.bla
 const recipeEntry = (recipe: LinkedRecipe): SheetEntry => ({
   title: recipe.name,
   blank: false,
-  rows: recipe.ings.map((i) => ({ name: i.name, qty: formatSheetQty(i.amt, i.unit) })),
+  rows: recipe.ings.map((i) => ({ name: i.name, amt: i.amt, unit: i.unit })),
 });
 
 export function buildRecipeSheet(items: FoodItem[], recipes: Record<string, LinkedRecipe>, options: RecipeSheetOptions): SheetSection[] {

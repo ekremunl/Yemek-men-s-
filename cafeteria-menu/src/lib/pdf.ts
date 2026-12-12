@@ -2,7 +2,7 @@
 // Gerçek PDF dosyası üretir (yazdırma penceresine bağlı değildir; mobilde de çalışır).
 // Türkçe karakterler için küçültülmüş DejaVu Sans yazı tipi /public/fonts altından yüklenir.
 import type { DailyMenu, FoodItem } from '@/types';
-import type { SheetEntry, SheetSection } from '@/lib/recipeSheet';
+import { formatSheetQty, type SheetEntry, type SheetSection } from '@/lib/recipeSheet';
 import { MEAL_COURSE_FIELDS } from '@/lib/menu';
 import { DAY_NAMES_TR_FULL, MONTH_NAMES_TR, createLocalDate, getCalendarDateKey, getDaysInMonth } from '@/lib/utils';
 
@@ -237,6 +237,8 @@ export async function buildDayReportPdf(data: DayReportData): Promise<Blob> {
 export interface RecipeSheetPdfOptions {
   /** Her sayfanın sağ üstündeki etiket (örn. "EK-1"); boşsa yazılmaz. */
   label?: string;
+  /** Miktar sütunları (kişi/porsiyon sayıları). Varsayılan: yalnız 1 prs. */
+  portions?: number[];
 }
 
 export async function buildRecipeSheetPdf(sections: SheetSection[], options: RecipeSheetPdfOptions = {}): Promise<Blob> {
@@ -256,6 +258,11 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
   const COL_W = (PAGE_W - 2 * MARGIN_X - GAP) / 2;
   const COL_X = [MARGIN_X, MARGIN_X + COL_W + GAP];
   const ROW_H = 4.2;
+  const portions = options.portions?.length ? options.portions : [1];
+  const NUM_W = 16; // her miktar sütununun genişliği (mm)
+  const NAME_W = COL_W - portions.length * NUM_W - 2;
+  /** j. miktar sütununun sağ kenarı. */
+  const numRight = (x: number, j: number) => x + COL_W - (portions.length - 1 - j) * NUM_W;
   const BLANK_ROWS = 8;
   const upper = (t: string) => t.toLocaleUpperCase('tr-TR');
 
@@ -292,13 +299,13 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
   };
 
   /** Bir yemek bloğunun yüksekliği (başlık + satırlar; uzun adlar sarılır). */
-  const measure = (entry: SheetEntry): { height: number; lines: { text: string[]; qty: string }[]; title: string[] } => {
+  const measure = (entry: SheetEntry): { height: number; lines: { text: string[]; qty: string[] }[]; title: string[] } => {
     doc.setFont('DejaVu', 'bold');
     doc.setFontSize(8.5);
-    const title = doc.splitTextToSize(upper(entry.title), COL_W - 16) as string[];
+    const title = doc.splitTextToSize(upper(entry.title), NAME_W) as string[];
     doc.setFont('DejaVu', 'normal');
     doc.setFontSize(8);
-    const lines = entry.rows.map((r) => ({ text: doc.splitTextToSize(r.name, COL_W - 22) as string[], qty: r.qty }));
+    const lines = entry.rows.map((r) => ({ text: doc.splitTextToSize(r.name, NAME_W) as string[], qty: portions.map((p) => formatSheetQty(r, p)) }));
     const rowsHeight = entry.blank ? BLANK_ROWS * (ROW_H + 1) : lines.reduce((sum, l) => sum + l.text.length * ROW_H, 0);
     return { height: title.length * 4 + 3 + rowsHeight, lines, title };
   };
@@ -316,7 +323,7 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
       yy += 4;
     });
     doc.setFontSize(7.5);
-    doc.text('1 prs', x + COL_W, top, { align: 'right' });
+    portions.forEach((p, j) => doc.text(`${p} prs`, numRight(x, j), top, { align: 'right' }));
     yy += 1.5;
     doc.setFont('DejaVu', 'normal');
     doc.setFontSize(8);
@@ -332,7 +339,7 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
       m.lines.forEach((line) => {
         line.text.forEach((t, i) => {
           doc.text(t, x, yy);
-          if (i === 0) doc.text(line.qty, x + COL_W, yy, { align: 'right' });
+          if (i === 0) line.qty.forEach((q, j) => doc.text(q, numRight(x, j), yy, { align: 'right' }));
           yy += ROW_H;
         });
       });
@@ -382,6 +389,8 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
     doc.setFont('DejaVu', 'normal');
     doc.setFontSize(8);
     doc.text(String(p), PAGE_W - MARGIN_X, 291, { align: 'right' });
+    doc.setFontSize(6.5);
+    doc.text('Miktarlar kg cinsindendir (1 ml = 1 gr kabul edilmiştir); adet, paket gibi birimler olduğu gibi yazılmıştır.', MARGIN_X, 291);
   }
   return doc.output('blob');
 }

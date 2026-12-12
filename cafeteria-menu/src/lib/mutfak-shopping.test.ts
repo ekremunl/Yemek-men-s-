@@ -1,7 +1,7 @@
 // Çalıştırma:  npx tsx src/lib/mutfak-shopping.test.ts
 import assert from 'node:assert/strict';
 import { computeIngredients, headcountFor } from './shopping';
-import { buildRecipeSheet, formatSheetQty, sheetCounts } from './recipeSheet';
+import { buildRecipeSheet, formatSheetQty, sheetCounts, toKg } from './recipeSheet';
 import { matchRecipes, normalizeName, parseMutfakBackup, parseNameList } from './mutfak';
 import { autoLines, cardLines, emptyKitchenDay, normalizeKitchenDay, recipesForMeal } from './kitchen';
 import { ingredientToOrderItem, orderToText, updateOrderItemAt } from './order';
@@ -105,10 +105,17 @@ assert.deepEqual(merged[0], { name: 'Salatalık', qty: 8, unit: 'kg' });
 assert.equal(updateOrderItemAt(base, 0, { name: 'Salatalık', unit: 'Adet' }).length, 3, 'farklı birim ayrı kalem kalır');
 assert.deepEqual(updateOrderItemAt(base, 2, { name: 'Un', qty: 4 })[2], { name: 'Un', qty: 4, unit: 'kg' }, 'yalnızca miktar da düzenlenir');
 // Reçete föyü
-assert.equal(formatSheetQty(10, 'g'), '10gr');
-assert.equal(formatSheetQty(0.125, 'adet'), '0,125 ad');
-assert.equal(formatSheetQty(30, 'ml'), '30ml');
-assert.equal(formatSheetQty(2, 'paket'), '2 paket');
+// kg'a çevirme: g ve ml → kg, kg/L aynen, adet/paket olduğu gibi
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }), '0,010');
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }, 190), '1,900');
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }, 83), '0,830');
+assert.equal(formatSheetQty({ amt: 30, unit: 'ml' }, 83), '2,490', '1 ml = 1 gr kabul edilir');
+assert.equal(formatSheetQty({ amt: 0.5, unit: 'kg' }, 10), '5,000');
+assert.equal(formatSheetQty({ amt: 0.5, unit: 'g' }), '0,0005', 'çok küçük miktar yuvarlanıp sıfırlanmaz');
+assert.equal(formatSheetQty({ amt: 0.125, unit: 'adet' }, 190), '23,75 ad');
+assert.equal(formatSheetQty({ amt: 0.125, unit: 'adet' }), '0,125 ad');
+assert.equal(formatSheetQty({ amt: 2, unit: 'paket' }), '2 paket');
+assert.deepEqual(toKg(1500, 'g'), { value: 1.5, unit: 'kg' });
 {
   const mkItem = (id: string, name: string, category: FoodItem['category'], recipeId?: string, group?: FoodItem['group']): FoodItem => ({ id, name, category, recipeId, group });
   const items: FoodItem[] = [

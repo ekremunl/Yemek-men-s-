@@ -13,6 +13,8 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
   const [includeBlank, setIncludeBlank] = useState(true);
   const [sections, setSections] = useState<SheetSectionKey[]>(['soups', 'mainCourses', 'sideDishes', 'snacks']);
   const [label, setLabel] = useState('');
+  // Ek porsiyon sütunları (1 prs her zaman vardır); boş bırakılan sütun yazılmaz.
+  const [extra, setExtra] = useState<[string, string]>(['190', '83']);
   const [busy, setBusy] = useState<null | 'pdf' | 'share'>(null);
 
   const built = useMemo(() => buildRecipeSheet(foodItems, recipes, { includeBlank, sections }), [foodItems, recipes, includeBlank, sections]);
@@ -21,7 +23,8 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
 
   const makeFile = async () => {
     const { buildRecipeSheetPdf } = await import('@/lib/pdf');
-    const blob = await buildRecipeSheetPdf(built, { label: label.trim() || undefined });
+    const portions = [1, ...extra.map((e) => Math.floor(Number(e))).filter((n) => n > 1)];
+    const blob = await buildRecipeSheetPdf(built, { label: label.trim() || undefined, portions });
     return new File([blob], 'recete-foyu.pdf', { type: 'application/pdf' });
   };
   const download = async () => {
@@ -70,6 +73,22 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
           <input type="checkbox" checked={includeBlank} onChange={(e) => setIncludeBlank(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
           Reçetesi olmayanları boş şablon olarak ekle
         </label>
+
+        <div>
+          <p className="text-xs font-semibold text-white/60 mb-2">Miktar sütunları (kg)</p>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl border border-white/10 bg-white/5 px-3 min-h-[3rem] flex items-center text-sm text-white/60">1 prs</div>
+            {([0, 1] as const).map((i) => (
+              <label key={i} className="relative block">
+                <input type="number" inputMode="numeric" min={2} value={extra[i]} aria-label={`${i + 1}. porsiyon sayısı`}
+                  onChange={(e) => setExtra((cur) => (i === 0 ? [e.target.value, cur[1]] : [cur[0], e.target.value]))}
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl pl-3 pr-10 min-h-[3rem] text-white text-base" />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-white/40 pointer-events-none">prs</span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] text-white/40">g ve ml kg'a çevrilir (1 L = 1 kg); adet/paket olduğu gibi kalır. Boş bırakılan sütun yazılmaz.</p>
+        </div>
 
         <label className="block text-[11px] text-white/45 space-y-1">
           <span>Sağ üst etiket (isteğe bağlı, örn. EK-1)</span>
