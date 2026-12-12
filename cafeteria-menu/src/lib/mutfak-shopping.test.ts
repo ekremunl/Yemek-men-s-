@@ -143,4 +143,13 @@ assert.deepEqual(toKg(1500, 'g'), { value: 1.5, unit: 'kg' });
   assert.deepEqual(sheetCounts(onlyFilled), { filled: 3, blank: 0 });
   assert.deepEqual(buildRecipeSheet(items, rs, { includeBlank: true, sections: ['soups'] }).map((s) => s.key), ['soups']);
 }
+// Öğün yasağı elle seçimde de gerekçeyle görünür
+{
+  const banned = SEED_DATA.find((i) => i.category === 'soups')!;
+  const settingsMeal = { dayBans: {}, mealBans: { lunch: [], dinner: [`d:${banned.id}`] } };
+  const dinner = evaluateCandidates(SEED_DATA, [], '2026-11-04', 'dinner', 'soup', settingsMeal);
+  const lunch = evaluateCandidates(SEED_DATA, [], '2026-11-04', 'lunch', 'soup', settingsMeal);
+  assert.equal(dinner.violations[banned.id], 'Akşam yemeğinde yasaklı');
+  assert.equal(lunch.violations[banned.id], undefined, 'öğlen aynı çorba serbest');
+}
 console.log('mutfak/shopping testleri geçti');

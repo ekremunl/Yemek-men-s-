@@ -195,7 +195,45 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
   const legacy = normalizePlanSettings({ dayBans: { '1': ['g:tavuk'], '6': ['g:et'] }, weekendBans: ['g:bakliyat'] });
   assert.deepEqual(legacy.dayBans, { '1': ['g:tavuk'], '6': ['g:et', 'g:bakliyat'], '0': ['g:bakliyat'] });
   assert.equal('weekendBans' in legacy, false);
-  assert.deepEqual(normalizePlanSettings(null), { dayBans: {} });
+  assert.deepEqual(normalizePlanSettings(null), { dayBans: {}, mealBans: { lunch: [], dinner: [] } });
+}
+
+// 7) Öğüne özel yasaklar: yalnızca o öğünde geçerli; diğer öğünde yemek çıkabilir.
+{
+  const legumeItem = SEED_DATA.find((i) => i.group === 'bakliyat')!;
+  const soup = SEED_DATA.find((i) => i.category === 'soups')!;
+  const mealSettings: PlanSettings = {
+    dayBans: {},
+    mealBans: { lunch: ['g:tavuk', `d:${soup.id}`], dinner: ['g:bakliyat'] },
+  };
+  // banReason: öğün verilmezse yalnızca gün yasakları; verilirse öğün listesi de
+  assert.equal(banReason(legumeItem, '2026-11-04', mealSettings), null);
+  assert.equal(banReason(legumeItem, '2026-11-04', mealSettings, 'lunch'), null, 'bakliyat öğlen serbest');
+  assert.equal(banReason(legumeItem, '2026-11-04', mealSettings, 'dinner'), 'akşam yemeğinde bakliyat yemekleri yasaklı');
+  assert.ok(banReason(soup, '2026-11-04', mealSettings, 'lunch')!.includes('öğle yemeğinde'));
+  assert.equal(banReason(soup, '2026-11-04', mealSettings, 'dinner'), null, 'çorba akşam serbest');
+
+  let legumeAtLunch = 0;
+  let chickenAtDinner = 0;
+  let soupAtDinner = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const R = scheduleMonth({ items: SEED_DATA, year: 2026, month: 10, existingMenus: [], settings: mealSettings, seed });
+    assert.ok(!R.warnings.some((w) => /yasak yok sayıldı/.test(w)), `seed ${seed}: yasak yok sayıldı`);
+    R.menus.forEach((m) => {
+      assert.notEqual(groupOf(m.dinner.mainCourse), 'bakliyat', `${m.date}: akşam bakliyat`);
+      assert.notEqual(groupOf(m.lunch.mainCourse), 'tavuk', `${m.date}: öğle tavuk`);
+      assert.notEqual(m.lunch.soup, soup.id, `${m.date}: öğle ${soup.name}`);
+      if (groupOf(m.lunch.mainCourse) === 'bakliyat') legumeAtLunch++;
+      if (groupOf(m.dinner.mainCourse) === 'tavuk') chickenAtDinner++;
+      if (m.dinner.soup === soup.id) soupAtDinner++;
+    });
+  }
+  assert.ok(legumeAtLunch > 0, 'bakliyat öğle yemeğinde hâlâ çıkabilmeli');
+  assert.ok(chickenAtDinner > 0, 'tavuk akşam yemeğinde hâlâ çıkabilmeli');
+  assert.ok(soupAtDinner > 0, 'öğlen yasak çorba akşam çıkabilmeli');
+  // Eski kayıtlar (mealBans yok) sorunsuz çalışır
+  assert.equal(banReason(legumeItem, '2026-11-04', { dayBans: {} }, 'dinner'), null);
+  assert.deepEqual(normalizePlanSettings({ dayBans: {}, mealBans: { dinner: ['g:et', 'g:et'] } }).mealBans, { lunch: [], dinner: ['g:et'] });
 }
 
 console.log('zamanlayıcı testleri geçti');

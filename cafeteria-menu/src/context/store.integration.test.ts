@@ -108,7 +108,9 @@ async function main() {
   test('removeFoodItem: menülerden ve yasak listelerinden temizlenir; geri alınabilir', () => {
     const victim = state().foodItems.find((i) => i.name === 'Mantı' || i.category === 'mainCourses')!;
     state().setPlanSettings({ dayBans: { ...state().planSettings.dayBans, '0': [...(state().planSettings.dayBans['0'] ?? []), `d:${victim.id}`] } });
+    state().setPlanSettings({ mealBans: { lunch: [`d:${victim.id}`], dinner: [`d:${victim.id}`] } });
     state().removeFoodItem(victim.id);
+    assert.deepEqual(state().planSettings.mealBans, { lunch: [], dinner: [] }, 'öğün yasaklarından da temizlenir');
     assert.ok(!state().foodItems.some((i) => i.id === victim.id));
     assert.ok(!(state().planSettings.dayBans['0'] ?? []).includes(`d:${victim.id}`));
     assert.ok(state().menus.every((m) => !getAllMenuItemIds(m).includes(victim.id)));

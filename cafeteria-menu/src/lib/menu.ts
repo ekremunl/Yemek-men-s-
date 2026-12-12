@@ -217,7 +217,7 @@ export function evaluateCandidates(
 
   const violations: Record<string, string> = {};
   pool.forEach((item) => {
-    const reason = banReason(item, date, settings);
+    const reason = banReason(item, date, settings, mealKey);
     if (reason) {
       violations[item.id] = reason.charAt(0).toLocaleUpperCase('tr-TR') + reason.slice(1);
     } else if (usedToday.has(item.id)) {

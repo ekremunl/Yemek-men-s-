@@ -83,19 +83,31 @@ export function mondayOf(date: string): string {
 // Yasaklar
 // ---------------------------------------------------------------------------
 
-/** Bu yemek bu tarihte yasaklıysa nedenini, değilse null döner. */
-export function banReason(item: FoodItem, date: string, settings: PlanSettings): string | null {
-  const dow = dowOf(date);
-  const entries = settings.dayBans?.[String(dow)] ?? [];
-  const where = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
+const MEAL_BAN_LABEL = { lunch: 'öğle yemeğinde', dinner: 'akşam yemeğinde' } as const;
+
+/** Bir yasak listesinde (gün ya da öğün) bu yemek yasaklı mı? `where`: gerekçe metni öneki. */
+function listBan(entries: string[], item: FoodItem, where: string): string | null {
   const exempt = entries.includes(`a:${item.id}`);
   for (const entry of entries) {
-    if (entry === `d:${item.id}`) return `${where} günü yasaklı`;
+    if (entry === `d:${item.id}`) return `${where} yasaklı`;
     if (!exempt && entry.startsWith('g:') && item.category === 'mainCourses' && item.group === entry.slice(2)) {
-      return `${where} günü ${MAIN_GROUP_LABEL[item.group as MainGroup].toLocaleLowerCase('tr-TR')} yasaklı`;
+      return `${where} ${MAIN_GROUP_LABEL[item.group as MainGroup].toLocaleLowerCase('tr-TR')} yasaklı`;
     }
   }
   return null;
+}
+
+/**
+ * Bu yemek bu tarihte yasaklıysa nedenini, değilse null döner.
+ * `meal` verilirse o öğüne özel yasaklar (`settings.mealBans`) da denetlenir; verilmezse yalnızca gün yasakları.
+ */
+export function banReason(item: FoodItem, date: string, settings: PlanSettings, meal?: Slot): string | null {
+  const dow = dowOf(date);
+  const day = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][dow];
+  return (
+    listBan(settings.dayBans?.[String(dow)] ?? [], item, `${day} günü`) ??
+    (meal ? listBan(settings.mealBans?.[meal] ?? [], item, MEAL_BAN_LABEL[meal]) : null)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +175,7 @@ type GroupPlan = Map<string, MainGroup | undefined>; // `${date}|${slot}` → gr
 
 interface PlanContext {
   groupsActive: MainGroup[];
-  available: (date: string, group: MainGroup) => boolean;
+  available: (date: string, group: MainGroup, slot: Slot) => boolean;
   rng: () => number;
   groupCount: Record<MainGroup, number>;
   /** Önceki haftanın (gün-of-hafta → grup) atamaları: aynı güne aynı grup düşmemeye çalışılır. */
@@ -201,7 +213,7 @@ function planWeekSlot(
   const adjacent = (i: number, d: -1 | 1) => i + d >= 0 && i + d < n && dayNumber(days[i + d]) - dayNumber(days[i]) === d;
 
   const valid = (arr: MainGroup[]) =>
-    arr.every((g, i) => ctx.available(days[i], g) && (slot === 'lunch' || lunchOf.get(days[i]) !== g));
+    arr.every((g, i) => ctx.available(days[i], g, slot) && (slot === 'lunch' || lunchOf.get(days[i]) !== g));
   const score = (arr: MainGroup[]) => {
     let s = 0;
     arr.forEach((g, i) => {
@@ -228,7 +240,7 @@ function planWeekSlot(
     if (!valid(arr)) {
       // Onarım: geçersiz konumları geçerli bir komşuyla takas etmeyi dene.
       for (let i = 0; i < n; i++) {
-        const ok = (g: MainGroup, idx: number) => ctx.available(days[idx], g) && (slot === 'lunch' || lunchOf.get(days[idx]) !== g);
+        const ok = (g: MainGroup, idx: number) => ctx.available(days[idx], g, slot) && (slot === 'lunch' || lunchOf.get(days[idx]) !== g);
         if (ok(arr[i], i)) continue;
         for (let j = 0; j < n; j++) {
           if (j !== i && ok(arr[j], i) && ok(arr[i], j)) {
@@ -252,7 +264,7 @@ function planWeekSlot(
   const local = Object.fromEntries(MAIN_GROUPS.map((g) => [g, 0])) as Record<MainGroup, number>;
   return days.map((date) => {
     const options = shuffled(groups, ctx.rng)
-      .filter((g) => ctx.available(date, g) && (slot === 'lunch' || lunchOf.get(date) !== g))
+      .filter((g) => ctx.available(date, g, slot) && (slot === 'lunch' || lunchOf.get(date) !== g))
       .filter((g, _i, all) => g !== 'bakliyat' || local.bakliyat < legumeCap || all.every((x) => x === 'bakliyat'))
       .sort((a, b) => local[a] - local[b] || ctx.groupCount[a] - ctx.groupCount[b]);
     const g = options[0];
@@ -346,8 +358,8 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     return id ? byId.get(id)?.group : undefined;
   };
   const menuByDate = new Map(existingMenus.map((m) => [m.date, m]));
-  const availableOn = (date: string, group: MainGroup) =>
-    mainsByGroup(group).some((i) => !banReason(i, date, settings));
+  const availableOn = (date: string, group: MainGroup, slot: Slot) =>
+    mainsByGroup(group).some((i) => !banReason(i, date, settings, slot));
 
   let prevWeekAssign: Record<Slot, Map<number, MainGroup>> = { lunch: new Map(), dinner: new Map() };
   let prevLast: Record<Slot, MainGroup | undefined> = { lunch: undefined, dinner: undefined };
@@ -459,6 +471,8 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
      * `prefer`: sırayla denenen "tercih" süzgeçleri (en katıdan gevşeğe). İlk dolu çıkan süzgeçteki adaylardan
      * rotasyonla seçilir; hiçbiri uymazsa süzgeçsiz aday havuzuna dönülür (denge, yasak değil tercihtir).
      */
+    // Şu an yemeği seçilen öğün (öğüne özel yasaklar için); ara öğünde tanımsızdır.
+    let activeSlot: Slot | undefined;
     const choose = (
       candidates: FoodItem[],
       blocked?: (item: FoodItem) => boolean,
@@ -466,7 +480,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     ): FoodItem | undefined => {
       const free = candidates.filter((i) => !usedToday.has(i.id));
       const fitting = blocked ? free.filter((i) => !blocked(i)) : free;
-      const allowed = fitting.filter((i) => !banReason(i, date, settings));
+      const allowed = fitting.filter((i) => !banReason(i, date, settings, activeSlot));
       for (const ok of prefer) {
         const preferred = allowed.filter(ok);
         if (preferred.length === 0) continue;
@@ -478,12 +492,12 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
       if (hit) return hit;
       // Yasaksız aday bu gün başka öğünde kullanıldığı için tükendiyse: aynı yemeği ikinci kez kullanmak, yasağı çiğnemekten iyidir.
       if (blocked) {
-        const reuse = candidates.filter((i) => usedToday.has(i.id) && !blocked(i) && !banReason(i, date, settings));
+        const reuse = candidates.filter((i) => usedToday.has(i.id) && !blocked(i) && !banReason(i, date, settings, activeSlot));
         const again = rotation.pick(reuse);
         if (again) return again;
       }
       // Her aday yasak ya da eşlikçi yasağındaysa: önce yalnızca gün yasağına uy, olmazsa hepsini yok say.
-      const noCompanion = free.filter((i) => !banReason(i, date, settings));
+      const noCompanion = free.filter((i) => !banReason(i, date, settings, activeSlot));
       const second = rotation.pick(noCompanion);
       if (second) {
         companionRelaxed += 1;
@@ -495,6 +509,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
     };
 
     SLOTS.forEach((slot) => {
+      activeSlot = slot;
       // Önce ana yemek (yanına gelmeyecek yemekler buna göre belirlenir), sonra diğer kurslar.
       const g = plan.get(`${date}|${slot}`);
       const anyGrouped = items.filter((i) => i.category === 'mainCourses' && i.group);
@@ -530,6 +545,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
         }
       });
     });
+    activeSlot = undefined;
     const snack = choose(pool('snacks'));
     if (snack) {
       menu.snack = snack.id;

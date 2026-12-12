@@ -437,7 +437,11 @@ export const useAppStore = create<AppState>()(
             .map((f) => (f.bannedCompanions?.includes(id) ? { ...f, bannedCompanions: f.bannedCompanions.filter((x) => x !== id) } : f)),
           // Silinen yemeği yasak listelerinden de çıkar (boşta kalan kimlik kalmasın).
           planSettings: {
-            dayBans: Object.fromEntries(Object.entries(state.planSettings.dayBans).map(([k, v]) => [k, v.filter((e) => e !== `d:${id}`)])),
+            dayBans: Object.fromEntries(Object.entries(state.planSettings.dayBans).map(([k, v]) => [k, v.filter((e) => e !== `d:${id}` && e !== `a:${id}`)])),
+            mealBans: {
+              lunch: (state.planSettings.mealBans?.lunch ?? []).filter((e) => e !== `d:${id}` && e !== `a:${id}`),
+              dinner: (state.planSettings.mealBans?.dinner ?? []).filter((e) => e !== `d:${id}` && e !== `a:${id}`),
+            },
           },
           menus: state.menus.map((menu) => {
             const normalizedMenu = normalizeMenu(menu);
@@ -744,7 +748,7 @@ export const useAppStore = create<AppState>()(
         const state = persistedState as {
           foodItems?: FoodItem[];
           menus?: (DailyMenu | LegacyDailyMenu)[];
-          planSettings?: { dayBans?: Record<string, string[]>; weekendBans?: string[] };
+          planSettings?: { dayBans?: Record<string, string[]>; weekendBans?: string[]; mealBans?: { lunch?: string[]; dinner?: string[] } };
           persons?: Partial<PersonCounts>;
           ruleSettings?: { weekdayBans?: Record<string, string[]> };
         };
@@ -775,7 +779,7 @@ export const useAppStore = create<AppState>()(
           foodItems,
           menus: (state.menus ?? []).map((menu) => normalizeMenu(menu)),
           // v8: ortak hafta sonu yasakları kaldırıldı; Cumartesi ve Pazar için ayrı gün yasakları.
-          planSettings: normalizePlanSettings({ dayBans, weekendBans: state.planSettings?.weekendBans }),
+          planSettings: normalizePlanSettings({ dayBans, weekendBans: state.planSettings?.weekendBans, mealBans: state.planSettings?.mealBans }),
           // v7: ara öğün (80) ve hafta sonu (50) kişi sayıları eklendi; eski kayıtlarda yoksa varsayılan gelir.
           persons: { ...DEFAULT_PERSONS, ...(state.persons ?? {}) },
         };

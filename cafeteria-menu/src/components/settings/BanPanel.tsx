@@ -7,6 +7,7 @@ import { MAIN_GROUPS, MAIN_GROUP_LABEL, type BanEntry, type FoodItem, type MainG
 import { CATEGORY_META } from '@/lib/seedData';
 
 // Anahtar: JS getDay(). Hafta Pazartesi'den başlar; Cumartesi ve Pazar ayrı yasak listelerine sahiptir.
+const MEALS: ['lunch' | 'dinner', string][] = [['lunch', 'Öğle yemeğinde yasaklı'], ['dinner', 'Akşam yemeğinde yasaklı']];
 const DAYS: [string, string][] = [['1', 'Pazartesi'], ['2', 'Salı'], ['3', 'Çarşamba'], ['4', 'Perşembe'], ['5', 'Cuma'], ['6', 'Cumartesi'], ['0', 'Pazar']];
 
 interface BanListProps {
@@ -98,6 +99,9 @@ export default function BanPanel() {
     setPlanSettings({ dayBans });
   };
 
+  const setMeal = (meal: 'lunch' | 'dinner', next: BanEntry[]) =>
+    setPlanSettings({ mealBans: { lunch: planSettings.mealBans?.lunch ?? [], dinner: planSettings.mealBans?.dinner ?? [], [meal]: next } });
+
   return (
     <section className="rounded-2xl bg-white/5 border border-white/10 p-5 space-y-5">
       <div className="flex items-center gap-2">
@@ -109,7 +113,18 @@ export default function BanPanel() {
         Bir grubu yasaklayıp bazı yemekleri serbest bırakmak için önce grubu ekleyin, sonra "İstisna" bölümünden serbest kalacak yemeği seçin (ör. tavuk yasak, hazır paketli tavuk serbest).
       </p>
 
+      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-4">
+        <div>
+          <p className="text-sm font-semibold text-white/80">Öğüne göre yasaklar (her gün)</p>
+          <p className="text-[11px] text-white/40 leading-snug mt-0.5">Bir yemek ya da grup yalnızca bir öğünde yasak olsun: örneğin bu yemek hiçbir gün akşam yemeğine gelmesin, ama öğle yemeğine gelebilsin.</p>
+        </div>
+        {MEALS.map(([meal, label]) => (
+          <BanList key={meal} title={label} entries={planSettings.mealBans?.[meal] ?? []} onChange={(next) => setMeal(meal, next)} items={foodItems} />
+        ))}
+      </div>
+
       <div className="space-y-4">
+        <p className="text-sm font-semibold text-white/80">Güne göre yasaklar (her iki öğün)</p>
         {DAYS.map(([day, label]) => (
           <div key={day} className={day === '6' ? 'border-t border-white/10 pt-4' : undefined}>
             <BanList title={label} entries={planSettings.dayBans?.[day] ?? []} onChange={(next) => setDay(day, next)} items={foodItems} />
