@@ -65,11 +65,17 @@ export function toKg(amt: number, unit: string): { value: number; unit: string }
   }
 }
 
-/** Satırın `portions` kişilik miktarı: kg için "1,900", tartıya çevrilemeyenler için "23,75 ad". */
+/** Satırın `portions` kişilik miktarı, yalnız sayı: kg birimleri 3-4 ondalıkla ("1,900"), diğerleri ("23,75"). */
 export function formatSheetQty(row: Pick<SheetRow, 'amt' | 'unit'>, portions = 1): string {
   const { value, unit } = toKg(row.amt * portions, row.unit);
-  if (unit === 'kg') return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 3, maximumFractionDigits: 4, useGrouping: false }).format(value);
-  return `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3, useGrouping: false }).format(value)} ${unit}`;
+  const digits = unit === 'kg' ? { minimumFractionDigits: 3, maximumFractionDigits: 4 } : { maximumFractionDigits: 3 };
+  return new Intl.NumberFormat('tr-TR', { ...digits, useGrouping: false }).format(value);
+}
+
+/** Satır etiketi: kg'a çevrilemeyen birimler ada eklenir ("Limon (ad)"), kg olanlar yalnız ad. */
+export function sheetRowLabel(row: Pick<SheetRow, 'name' | 'unit'>): string {
+  const { unit } = toKg(0, row.unit);
+  return unit === 'kg' ? row.name : `${row.name} (${unit})`;
 }
 
 /** Reçete kategorisinden (serbest metin) bölüm tahmini: havuzda karşılığı olmayan reçeteler için. */

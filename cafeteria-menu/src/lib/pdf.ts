@@ -2,7 +2,7 @@
 // Gerçek PDF dosyası üretir (yazdırma penceresine bağlı değildir; mobilde de çalışır).
 // Türkçe karakterler için küçültülmüş DejaVu Sans yazı tipi /public/fonts altından yüklenir.
 import type { DailyMenu, FoodItem } from '@/types';
-import { formatSheetQty, type SheetEntry, type SheetSection } from '@/lib/recipeSheet';
+import { formatSheetQty, sheetRowLabel, type SheetEntry, type SheetSection } from '@/lib/recipeSheet';
 import { MEAL_COURSE_FIELDS } from '@/lib/menu';
 import { DAY_NAMES_TR_FULL, MONTH_NAMES_TR, createLocalDate, getCalendarDateKey, getDaysInMonth } from '@/lib/utils';
 
@@ -259,7 +259,7 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
   const COL_X = [MARGIN_X, MARGIN_X + COL_W + GAP];
   const ROW_H = 4.2;
   const portions = options.portions?.length ? options.portions : [1];
-  const NUM_W = 16; // her miktar sütununun genişliği (mm)
+  const NUM_W = portions.length >= 4 ? 13 : 16; // her miktar sütununun genişliği (mm); sütun çoğalınca daralır
   const NAME_W = COL_W - portions.length * NUM_W - 2;
   /** j. miktar sütununun sağ kenarı. */
   const numRight = (x: number, j: number) => x + COL_W - (portions.length - 1 - j) * NUM_W;
@@ -305,7 +305,7 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
     const title = doc.splitTextToSize(upper(entry.title), NAME_W) as string[];
     doc.setFont('DejaVu', 'normal');
     doc.setFontSize(8);
-    const lines = entry.rows.map((r) => ({ text: doc.splitTextToSize(r.name, NAME_W) as string[], qty: portions.map((p) => formatSheetQty(r, p)) }));
+    const lines = entry.rows.map((r) => ({ text: doc.splitTextToSize(sheetRowLabel(r), NAME_W) as string[], qty: portions.map((p) => formatSheetQty(r, p)) }));
     const rowsHeight = entry.blank ? BLANK_ROWS * (ROW_H + 1) : lines.reduce((sum, l) => sum + l.text.length * ROW_H, 0);
     return { height: title.length * 4 + 3 + rowsHeight, lines, title };
   };
@@ -390,7 +390,7 @@ export async function buildRecipeSheetPdf(sections: SheetSection[], options: Rec
     doc.setFontSize(8);
     doc.text(String(p), PAGE_W - MARGIN_X, 291, { align: 'right' });
     doc.setFontSize(6.5);
-    doc.text('Miktarlar kg cinsindendir (1 ml = 1 gr kabul edilmiştir); adet, paket gibi birimler olduğu gibi yazılmıştır.', MARGIN_X, 291);
+    doc.text('Miktarlar kg cinsindendir (1 ml = 1 gr kabul edilmiştir); adet, paket gibi birimler malzeme adının yanında belirtilmiştir.', MARGIN_X, 291);
   }
   return doc.output('blob');
 }
