@@ -80,16 +80,24 @@ export interface PlanSettings {
   dayBans: Record<string, BanEntry[]>;
   /** Öğüne göre yasaklar: her gün, yalnızca o öğünde (öğle ya da akşam) geçerlidir. */
   mealBans?: Record<'lunch' | 'dinner', BanEntry[]>;
+  /**
+   * Gruplara pay dağıtımı: `equal` her gruba eşit; `balanced` (varsayılan) yemek sayısı fazla gruba biraz daha fazla pay;
+   * `varied` yemek sayısıyla orantılı (her yemek yaklaşık aynı sıklıkta çıkar). Küçük gruplar böylece sık tekrar etmez.
+   */
+  variety?: PlanVariety;
 }
 
-export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {}, mealBans: { lunch: [], dinner: [] } };
+export type PlanVariety = 'equal' | 'balanced' | 'varied';
+export const PLAN_VARIETY_EXPONENT: Record<PlanVariety, number> = { equal: 0, balanced: 0.5, varied: 1 };
+
+export const DEFAULT_PLAN_SETTINGS: PlanSettings = { dayBans: {}, mealBans: { lunch: [], dinner: [] }, variety: 'balanced' };
 
 /**
  * Kayıtlı / yedeklenmiş ayarları güncel biçime getirir.
  * Eski sürümlerdeki ortak "hafta sonu yasakları" (`weekendBans`) Cumartesi ve Pazar listelerine kopyalanır.
  */
 export function normalizePlanSettings(
-  raw?: { dayBans?: Record<string, BanEntry[]>; weekendBans?: BanEntry[]; mealBans?: Partial<Record<'lunch' | 'dinner', BanEntry[]>> } | null
+  raw?: { dayBans?: Record<string, BanEntry[]>; weekendBans?: BanEntry[]; mealBans?: Partial<Record<'lunch' | 'dinner', BanEntry[]>>; variety?: PlanVariety } | null
 ): PlanSettings {
   const dayBans: Record<string, BanEntry[]> = {};
   Object.entries(raw?.dayBans ?? {}).forEach(([day, entries]) => {
@@ -98,7 +106,7 @@ export function normalizePlanSettings(
   const legacy = raw?.weekendBans ?? [];
   if (legacy.length) ['6', '0'].forEach((day) => (dayBans[day] = Array.from(new Set([...(dayBans[day] ?? []), ...legacy]))));
   const mealBans = { lunch: Array.from(new Set(raw?.mealBans?.lunch ?? [])), dinner: Array.from(new Set(raw?.mealBans?.dinner ?? [])) };
-  return { dayBans, mealBans };
+  return { dayBans, mealBans, variety: raw?.variety && raw.variety in PLAN_VARIETY_EXPONENT ? raw.variety : 'balanced' };
 }
 
 /** Malzeme / üretim listesi için kişi sayıları. */

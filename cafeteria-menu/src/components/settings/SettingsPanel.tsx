@@ -5,6 +5,7 @@ import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import BackupPanel from '@/components/export/BackupPanel';
 import BanPanel from './BanPanel';
 import PersonCountsEditor from './PersonCountsEditor';
+import VarietyPanel from './VarietyPanel';
 import ImportPanel from './ImportPanel';
 
 export default function SettingsPanel() {
@@ -40,6 +41,8 @@ export default function SettingsPanel() {
         <p className="text-xs text-white/45">Hafta sonları (Cmt/Paz) tüm öğünlerde “Hafta sonu” sayısı kullanılır.</p>
         <PersonCountsEditor />
       </section>
+
+      <VarietyPanel />
 
       <BanPanel />
       <ImportPanel />

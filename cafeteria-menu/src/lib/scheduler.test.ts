@@ -9,14 +9,14 @@ const byId = new Map(SEED_DATA.map((i) => [i.id, i]));
 const groupOf = (id: string | null) => byId.get(id as string)?.group as MainGroup;
 const dow = (date: string) => new Date(`${date}T12:00:00`).getDay();
 
-const A = scheduleMonth({ items: SEED_DATA, year: 2026, month: 10, existingMenus: [], settings: DEFAULT_PLAN_SETTINGS, seed: 1 });
+const A = scheduleMonth({ items: SEED_DATA, year: 2026, month: 10, existingMenus: [], settings: { ...DEFAULT_PLAN_SETTINGS, variety: 'equal' }, seed: 1 });
 assert.equal(A.menus.length, 30);
 assert.ok(A.menus.every((m) => m.lunch.mainCourse && m.dinner.mainCourse && m.lunch.soup && m.snack));
 
 // 1) Her gün öğle ve akşam ana yemek farklı gruptan.
 A.menus.forEach((m) => assert.notEqual(groupOf(m.lunch.mainCourse), groupOf(m.dinner.mainCourse), m.date));
 
-// 2) Tam (7 günlük) haftalarda gruplar eşit: en çok − en az ≤ 1, her öğünde.
+// 2) `equal` modunda tam (7 günlük) haftalarda gruplar eşit: en çok − en az ≤ 1, her öğünde.
 const weeks = new Map<string, DailyMenu[]>();
 A.menus.forEach((m) => weeks.set(mondayOf(m.date), [...(weeks.get(mondayOf(m.date)) ?? []), m]));
 let full = 0;
@@ -195,7 +195,7 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
   const legacy = normalizePlanSettings({ dayBans: { '1': ['g:tavuk'], '6': ['g:et'] }, weekendBans: ['g:bakliyat'] });
   assert.deepEqual(legacy.dayBans, { '1': ['g:tavuk'], '6': ['g:et', 'g:bakliyat'], '0': ['g:bakliyat'] });
   assert.equal('weekendBans' in legacy, false);
-  assert.deepEqual(normalizePlanSettings(null), { dayBans: {}, mealBans: { lunch: [], dinner: [] } });
+  assert.deepEqual(normalizePlanSettings(null), { dayBans: {}, mealBans: { lunch: [], dinner: [] }, variety: 'balanced' });
 }
 
 // 7) Öğüne özel yasaklar: yalnızca o öğünde geçerli; diğer öğünde yemek çıkabilir.
@@ -234,6 +234,46 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
   // Eski kayıtlar (mealBans yok) sorunsuz çalışır
   assert.equal(banReason(legumeItem, '2026-11-04', { dayBans: {} }, 'dinner'), null);
   assert.deepEqual(normalizePlanSettings({ dayBans: {}, mealBans: { dinner: ['g:et', 'g:et'] } }).mealBans, { lunch: [], dinner: ['g:et'] });
+  assert.equal(normalizePlanSettings({ dayBans: {}, variety: 'varied' }).variety, 'varied');
+  assert.equal(normalizePlanSettings({ dayBans: {}, variety: 'bozuk' as never }).variety, 'balanced');
+}
+
+// 8) Çeşitlilik: küçük grup (4 yemek) eşit payla sık tekrar eder; dengeli / çeşitli modlar payı havuza göre ayarlar.
+{
+  const sized: Record<MainGroup, number> = { bakliyat: 5, et: 12, tavuk: 15, etli_sebze: 4, diger: 8 };
+  const mains = MAIN_GROUPS.flatMap((g) => Array.from({ length: sized[g] }, (_, i) => ({ id: `${g}${i}`, name: `${g} yemeği ${i}`, category: 'mainCourses' as const, group: g })));
+  const pool = [...mains, ...SEED_DATA.filter((i) => i.category !== 'mainCourses')];
+  const measure = (variety: 'equal' | 'balanced' | 'varied') => {
+    let maxUses = 0;
+    let smallGroup = 0;
+    let total = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const R = scheduleMonth({ items: pool, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {}, variety }, seed });
+      const uses = new Map<string, number>();
+      R.menus.forEach((m) =>
+        (['lunch', 'dinner'] as const).forEach((slot) => {
+          const id = m[slot].mainCourse!;
+          uses.set(id, (uses.get(id) ?? 0) + 1);
+          total += 1;
+          if (id.startsWith('etli_sebze')) smallGroup += 1;
+        })
+      );
+      maxUses = Math.max(maxUses, ...Array.from(uses.values()));
+    }
+    return { maxUses, smallShare: smallGroup / total };
+  };
+  const equal = measure('equal');
+  const balanced = measure('balanced');
+  const varied = measure('varied');
+  assert.ok(equal.maxUses >= 4, `eşit modda küçük grup sık tekrar eder (en çok ${equal.maxUses})`);
+  assert.ok(balanced.maxUses < equal.maxUses, `dengeli (${balanced.maxUses}) < eşit (${equal.maxUses})`);
+  assert.ok(varied.maxUses <= balanced.maxUses, `çeşitli (${varied.maxUses}) ≤ dengeli (${balanced.maxUses})`);
+  assert.ok(varied.maxUses <= 3, `çeşitli modda bir yemek ayda en çok 3 kez (bulunan ${varied.maxUses})`);
+  assert.ok(varied.smallShare < balanced.smallShare && balanced.smallShare < equal.smallShare, 'küçük grubun payı: çeşitli < dengeli < eşit');
+  // Varsayılan (ayar yok) = dengeli
+  const implicit = scheduleMonth({ items: pool, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {} }, seed: 3 });
+  const explicit = scheduleMonth({ items: pool, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {}, variety: 'balanced' }, seed: 3 });
+  assert.deepEqual(implicit.menus, explicit.menus);
 }
 
 console.log('zamanlayıcı testleri geçti');

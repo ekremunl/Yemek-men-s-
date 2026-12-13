@@ -14,7 +14,7 @@
 //        b) Ada göre benzer ana yemekler (ör. Mantarlı Tavuk Sote / Mantarlı Et Sote) komşu öğün ve günlerde yan yana gelmez.
 //        c) Ana yemekle aynı bileşeni taşıyan çorba / yan yemek eşlik etmez; bakliyat günü bakliyatlı çorba / pilav seçilmez.
 import type { DailyMenu, FoodItem, MainGroup, PlanSettings } from '@/types';
-import { MAIN_GROUPS, MAIN_GROUP_LABEL } from '@/types';
+import { MAIN_GROUPS, MAIN_GROUP_LABEL, PLAN_VARIETY_EXPONENT } from '@/types';
 import { areSimilar, isLegumeDish } from '@/lib/similarity';
 
 const COURSES = [
@@ -178,6 +178,12 @@ interface PlanContext {
   available: (date: string, group: MainGroup, slot: Slot) => boolean;
   rng: () => number;
   groupCount: Record<MainGroup, number>;
+  /** Öğün bazında şimdiye kadar planlanan grup sayıları (pay dengesi için). */
+  slotCount: Record<Slot, Record<MainGroup, number>>;
+  /** Bu hafta için gruba pay ağırlığı (havuz büyüklüğü ^ üs); eşit modda hepsi 1. */
+  weight: Record<Slot, Record<MainGroup, number>>;
+  /** Pay dağıtımı: 0 = eşit, >0 = yemek sayısı fazla gruba daha fazla pay. */
+  varietyExp: number;
   /** Önceki haftanın (gün-of-hafta → grup) atamaları: aynı güne aynı grup düşmemeye çalışılır. */
   previousWeek: Record<Slot, Map<number, MainGroup>>;
   /** Önceki haftanın son günü (Pazar) grupları: Pazartesi ile art arda aynı olmasın. */
@@ -202,11 +208,14 @@ function planWeekSlot(
   const capOf = (g: MainGroup) => (g === 'bakliyat' ? legumeCap : Infinity);
   const byDebt = shuffled(groups, ctx.rng).sort((a, b) => ctx.groupCount[a] - ctx.groupCount[b]);
   const target = Object.fromEntries(groups.map((g) => [g, 0])) as Record<MainGroup, number>;
+  // Eşit modda yalnız bu haftanın payı; ağırlıklı modda geçmiş paylar da hesaba katılır (yuvarlama hatası birikmesin).
+  const w = ctx.weight[slot];
+  const need = (g: MainGroup) => (ctx.varietyExp === 0 ? target[g] : (ctx.slotCount[slot][g] + target[g]) / w[g]);
   for (let i = 0; i < n; i++) {
     let eligible = byDebt.filter((g) => target[g] < capOf(g));
     if (eligible.length === 0) eligible = byDebt; // yalnızca bakliyat varsa sınır uygulanamaz
-    const least = Math.min(...eligible.map((g) => target[g]));
-    target[eligible.find((g) => target[g] === least) as MainGroup] += 1;
+    const least = Math.min(...eligible.map(need));
+    target[eligible.find((g) => need(g) === least) as MainGroup] += 1;
   }
   const multiset: MainGroup[] = groups.flatMap((g) => Array(target[g]).fill(g));
   /** i. günün komşu (d = ±1) günü gerçekten ertesi/önceki takvim günü mü? */
@@ -346,6 +355,9 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
   // --- Haftalık grup planı -----------------------------------------------------
   const plan: GroupPlan = new Map();
   const groupCount = Object.fromEntries(MAIN_GROUPS.map((g) => [g, 0])) as Record<MainGroup, number>;
+  const zeroCounts = () => Object.fromEntries(MAIN_GROUPS.map((g) => [g, 0])) as Record<MainGroup, number>;
+  const slotCount: Record<Slot, Record<MainGroup, number>> = { lunch: zeroCounts(), dinner: zeroCounts() };
+  const varietyExp = PLAN_VARIETY_EXPONENT[settings.variety ?? 'balanced'];
   const weeks = new Map<string, string[]>();
   monthDates.forEach((date) => {
     if (frozen.has(date)) return;
@@ -409,7 +421,15 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
       const prevDate = dateOfNumber(dayNumber(days[0]) - 1);
       const groupOn = (slot: Slot) => plan.get(`${prevDate}|${slot}`) ?? groupOfMenuMain(menuByDate.get(prevDate), slot);
       prevLast = { lunch: groupOn('lunch'), dinner: groupOn('dinner') };
-      const ctx: PlanContext = { groupsActive, available: availableOn, rng, groupCount, previousWeek: prevWeekAssign, previousLast: prevLast };
+      // Gruba pay ağırlığı: bu öğünde bu haftanın günlerinden en az birinde seçilebilecek farklı yemek sayısı ^ üs.
+      const weight = { lunch: zeroCounts(), dinner: zeroCounts() };
+      SLOTS.forEach((slot) =>
+        MAIN_GROUPS.forEach((g) => {
+          const pool = mainsByGroup(g).filter((item) => days.some((date) => !banReason(item, date, settings, slot))).length;
+          weight[slot][g] = Math.max(1, pool) ** varietyExp;
+        })
+      );
+      const ctx: PlanContext = { groupsActive, available: availableOn, rng, groupCount, slotCount, weight, varietyExp, previousWeek: prevWeekAssign, previousLast: prevLast };
       const lunchOf = new Map<string, MainGroup | undefined>();
       const thisWeek: Record<Slot, Map<number, MainGroup>> = { lunch: new Map(), dinner: new Map() };
       let legumeUsed = 0;
@@ -422,6 +442,7 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
           if (slot === 'lunch') lunchOf.set(date, g);
           if (g) {
             groupCount[g] += 1;
+            slotCount[slot][g] += 1;
             thisWeek[slot].set(dowOf(date), g);
           }
         });

@@ -20,7 +20,9 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
 3. Tek kural **yasaklardır**: günlere göre, her gün ayrı (ör. Pazartesi tavuk yok, Cumartesi bakliyat yok, Pazar serbest). Yasaklar öğüne de bağlanabilir (ör. bu yemek akşam yemeğine gelmesin, öğle yemeğine gelebilsin). Bir grubu yasaklayıp bazı yemekleri
    **istisna** olarak serbest bırakabilirsiniz (ör. tavuk yasak, hazır paketli tavuk serbest).
 3b. **Eşlikçi yasağı:** bir ana yemeğin yanına gelmemesi gereken çorba / yan yemek / tamamlayıcılar seçilir; aynı öğünde birlikte çıkmazlar (elle seçerken uyarı verir).
-4. **Denge (tercih, yasak değil):** uygun aday yoksa gevşer, menü asla boş kalmaz.
+4. **Grup payı (Ayarlar → Menü çeşitliliği):** *Eşit* (her gruba aynı pay), *Dengeli* (varsayılan: yemeği çok olan gruba biraz daha fazla pay) ya da *Çeşitli*
+   (pay, havuzdaki yemek sayısıyla orantılı). Küçük bir grup (ör. 4 yemekli etli sebze) eşit payla ayda 5 kez aynı yemeğe düşer; dengeli modda en çok 3, çeşitli modda 2 kez.
+5. **Denge (tercih, yasak değil):** uygun aday yoksa gevşer, menü asla boş kalmaz.
    - **Bakliyat** haftada en fazla 2 kez (öğle + akşam toplamı) ve art arda öğünlerde gelmez; fazlası diğer gruplara dağıtılır.
      Bakliyat gününde bakliyatlı çorba / pilav seçilmez.
    - **Benzer yemekler** (ad kökü ortaksa: *Mantarlı Tavuk Sote* / *Mantarlı Et Sote*, *Kuru Fasulye* / *Taze Fasulye*…) komşu öğün ve günlerde
