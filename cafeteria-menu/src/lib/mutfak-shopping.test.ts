@@ -1,7 +1,7 @@
 // Çalıştırma:  npx tsx src/lib/mutfak-shopping.test.ts
 import assert from 'node:assert/strict';
 import { computeIngredients, headcountFor } from './shopping';
-import { buildRecipeSheet, formatSheetQty, sheetCounts, sheetRowLabel, toKg } from './recipeSheet';
+import { buildRecipeSheet, formatSheetQty, sheetCounts, sheetRowLabel, toKg, toSheetUnit } from './recipeSheet';
 import { matchRecipes, normalizeName, parseMutfakBackup, parseNameList } from './mutfak';
 import { autoLines, cardLines, emptyKitchenDay, normalizeKitchenDay, recipesForMeal } from './kitchen';
 import { ingredientToOrderItem, orderToText, updateOrderItemAt } from './order';
@@ -119,6 +119,16 @@ assert.equal(sheetRowLabel({ name: 'Un', unit: 'g' }), 'Un');
 assert.equal(formatSheetQty({ amt: 2, unit: 'paket' }), '2');
 assert.equal(sheetRowLabel({ name: 'Maya', unit: 'paket' }), 'Maya (paket)');
 assert.deepEqual(toKg(1500, 'g'), { value: 1.5, unit: 'kg' });
+// gram seçimi: g aynen, kg/L ×1000, ml = gr, adet/paket olduğu gibi
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }, 1, 'g'), '10');
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }, 190, 'g'), '1900');
+assert.equal(formatSheetQty({ amt: 30, unit: 'ml' }, 83, 'g'), '2490');
+assert.equal(formatSheetQty({ amt: 0.5, unit: 'kg' }, 1, 'g'), '500');
+assert.equal(formatSheetQty({ amt: 2, unit: 'L' }, 1, 'g'), '2000');
+assert.equal(formatSheetQty({ amt: 0.5, unit: 'g' }, 1, 'g'), '0,5');
+assert.equal(formatSheetQty({ amt: 0.125, unit: 'adet' }, 190, 'g'), '23,75', 'adet gram seçiminde de değişmez');
+assert.equal(formatSheetQty({ amt: 10, unit: 'g' }, 190), '1,900', 'birim verilmezse kg');
+assert.deepEqual(toSheetUnit(2, 'kg', 'g'), { value: 2000, unit: 'g' });
 {
   const mkItem = (id: string, name: string, category: FoodItem['category'], recipeId?: string, group?: FoodItem['group']): FoodItem => ({ id, name, category, recipeId, group });
   const items: FoodItem[] = [

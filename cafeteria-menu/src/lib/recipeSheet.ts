@@ -48,33 +48,37 @@ export interface RecipeSheetOptions {
 
 const UNIT_LABEL: Record<string, string> = { adet: 'ad' };
 
+/** Föyde miktarların yazılacağı ağırlık birimi. */
+export type SheetUnit = 'kg' | 'g';
+export const SHEET_UNIT_LABEL: Record<SheetUnit, string> = { kg: 'Kilogram (kg)', g: 'Gram (gr)' };
+
 /**
- * Miktarı kg'a çevirir: g → kg (÷1000), kg aynen; ml / L sıvılar için 1 L = 1 kg kabul edilir.
+ * Miktarı seçilen ağırlık birimine (kg ya da gr) çevirir. Sıvılar için 1 ml = 1 gr, 1 L = 1 kg kabul edilir.
  * adet, paket, kutu, dilim gibi tartıya çevrilemeyen birimler olduğu gibi kalır.
  */
-export function toKg(amt: number, unit: string): { value: number; unit: string } {
-  switch (unit) {
-    case 'g':
-    case 'ml':
-      return { value: amt / 1000, unit: 'kg' };
-    case 'kg':
-    case 'L':
-      return { value: amt, unit: 'kg' };
-    default:
-      return { value: amt, unit: UNIT_LABEL[unit] ?? unit };
-  }
+export function toSheetUnit(amt: number, unit: string, target: SheetUnit = 'kg'): { value: number; unit: string } {
+  const grams = unit === 'g' || unit === 'ml' ? amt : unit === 'kg' || unit === 'L' ? amt * 1000 : null;
+  if (grams === null) return { value: amt, unit: UNIT_LABEL[unit] ?? unit };
+  return target === 'kg' ? { value: grams / 1000, unit: 'kg' } : { value: grams, unit: 'g' };
 }
 
-/** Satırın `portions` kişilik miktarı, yalnız sayı: kg birimleri 3-4 ondalıkla ("1,900"), diğerleri ("23,75"). */
-export function formatSheetQty(row: Pick<SheetRow, 'amt' | 'unit'>, portions = 1): string {
-  const { value, unit } = toKg(row.amt * portions, row.unit);
-  const digits = unit === 'kg' ? { minimumFractionDigits: 3, maximumFractionDigits: 4 } : { maximumFractionDigits: 3 };
+/** Geriye dönük uyumluluk: kg'a çevirir. */
+export const toKg = (amt: number, unit: string) => toSheetUnit(amt, unit, 'kg');
+
+/**
+ * Satırın `portions` kişilik miktarı, yalnız sayı: kg için 3-4 ondalıkla ("1,900"), gr için en çok 2 ondalıkla ("1900", "0,5"),
+ * tartıya çevrilemeyen birimler için en çok 3 ondalıkla ("23,75").
+ */
+export function formatSheetQty(row: Pick<SheetRow, 'amt' | 'unit'>, portions = 1, target: SheetUnit = 'kg'): string {
+  const { value, unit } = toSheetUnit(row.amt * portions, row.unit, target);
+  const digits =
+    unit === 'kg' ? { minimumFractionDigits: 3, maximumFractionDigits: 4 } : unit === 'g' ? { maximumFractionDigits: 2 } : { maximumFractionDigits: 3 };
   return new Intl.NumberFormat('tr-TR', { ...digits, useGrouping: false }).format(value);
 }
 
-/** Satır etiketi: kg'a çevrilemeyen birimler ada eklenir ("Limon (ad)"), kg olanlar yalnız ad. */
+/** Satır etiketi: tartıya çevrilemeyen birimler ada eklenir ("Limon (ad)"), kg / gr olanlar yalnız ad. */
 export function sheetRowLabel(row: Pick<SheetRow, 'name' | 'unit'>): string {
-  const { unit } = toKg(0, row.unit);
+  const { unit } = toSheetUnit(0, row.unit);
   return unit === 'kg' ? row.name : `${row.name} (${unit})`;
 }
 

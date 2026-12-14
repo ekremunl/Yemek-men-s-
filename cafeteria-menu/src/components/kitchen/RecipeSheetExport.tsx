@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { FileText, Share2 } from 'lucide-react';
 import { useAppStore } from '@/context/store';
-import { buildRecipeSheet, SHEET_SECTION_ORDER, SHEET_SECTION_TITLES, sheetCounts, type SheetSectionKey } from '@/lib/recipeSheet';
+import { buildRecipeSheet, SHEET_SECTION_ORDER, SHEET_SECTION_TITLES, sheetCounts, type SheetSectionKey, type SheetUnit } from '@/lib/recipeSheet';
 import { cn } from '@/lib/utils';
 import BottomSheet from '@/components/ui/BottomSheet';
 
@@ -13,6 +13,7 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
   const [includeBlank, setIncludeBlank] = useState(true);
   const [sections, setSections] = useState<SheetSectionKey[]>(['soups', 'mainCourses', 'sideDishes', 'snacks']);
   const [label, setLabel] = useState('');
+  const [unit, setUnit] = useState<SheetUnit>('kg');
   // Ek porsiyon sütunları (1 prs her zaman vardır); boş bırakılan sütun yazılmaz.
   const [extra, setExtra] = useState<string[]>(['190', '83', '']);
   const [busy, setBusy] = useState<null | 'pdf' | 'share'>(null);
@@ -24,7 +25,7 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
   const makeFile = async () => {
     const { buildRecipeSheetPdf } = await import('@/lib/pdf');
     const portions = [1, ...extra.map((e) => Math.floor(Number(e))).filter((n) => n > 1)];
-    const blob = await buildRecipeSheetPdf(built, { label: label.trim() || undefined, portions });
+    const blob = await buildRecipeSheetPdf(built, { label: label.trim() || undefined, portions, unit });
     return new File([blob], 'recete-foyu.pdf', { type: 'application/pdf' });
   };
   const download = async () => {
@@ -75,7 +76,16 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
         </label>
 
         <div>
-          <p className="text-xs font-semibold text-white/60 mb-2">Miktar sütunları (kg)</p>
+          <p className="text-xs font-semibold text-white/60 mb-2">Birim</p>
+          <div role="radiogroup" aria-label="Miktar birimi" className="grid grid-cols-2 gap-2 mb-4">
+            {([['kg', 'Kilogram (kg)'], ['g', 'Gram (gr)']] as const).map(([value, text]) => (
+              <button key={value} type="button" role="radio" aria-checked={unit === value} onClick={() => setUnit(value)}
+                className={cn('min-h-[3rem] rounded-xl border text-sm font-medium', unit === value ? 'bg-indigo-600 border-indigo-500 text-white' : 'border-white/10 bg-white/5 text-white/60')}>
+                {text}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs font-semibold text-white/60 mb-2">Miktar sütunları</p>
           <div className="grid grid-cols-4 gap-2">
             <div className="rounded-xl border border-white/10 bg-white/5 px-2 min-h-[3rem] flex items-center justify-center text-sm text-white/60">1 prs</div>
             {[0, 1, 2].map((i) => (
@@ -87,7 +97,7 @@ export default function RecipeSheetExport({ open, onClose }: { open: boolean; on
               </label>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-white/40">g ve ml kg'a çevrilir (1 L = 1 kg); adet/paket gibi birimler malzeme adının yanında belirtilir. Boş bırakılan sütun yazılmaz.</p>
+          <p className="mt-1.5 text-[11px] text-white/40">Miktarlar seçtiğiniz birime çevrilir (1 ml = 1 gr, 1 L = 1 kg); adet/paket gibi birimler malzeme adının yanında belirtilir. Boş bırakılan sütun yazılmaz.</p>
         </div>
 
         <label className="block text-[11px] text-white/45 space-y-1">
