@@ -27,7 +27,7 @@ Veriler yalnızca cihazın tarayıcısında (`localStorage`) saklanır; sunucu y
      Bakliyat gününde bakliyatlı çorba / pilav seçilmez.
    - **Benzer yemekler** (ad kökü ortaksa: *Mantarlı Tavuk Sote* / *Mantarlı Et Sote*, *Kuru Fasulye* / *Taze Fasulye*…) komşu öğün ve günlerde
      (önce ±2 gün, olmazsa ±1) yan yana gelmez. Tavuk/dana gibi et türü ve ızgara/fırın gibi pişirme sözcükleri benzerlik sayılmaz (onlar grup bilgisidir).
-   - Ana yemekle aynı bileşeni taşıyan çorba / yan yemek eşlik etmez (ör. mercimek köftesi + mercimek çorbası).
+   - Aynı öğünde adı benzeyen yemek olmaz (ör. mercimek köftesi + mercimek çorbası, "Mevsim Salata" + "Salata"); aynı gün iki öğünde aynı tür garnitür seçilmez (iki pirinç pilavı, iki makarna).
    - Plan sekmesindeki **Menü dengesi** kartı, elle değiştirdiğiniz menülerdeki ihlalleri de gösterir.
 Etiketler ve diğer kurallar kaldırıldı. Grubu seçilmemiş ana yemek menüye otomatik alınmaz.
 

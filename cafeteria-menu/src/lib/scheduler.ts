@@ -494,6 +494,8 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
      */
     // Şu an yemeği seçilen öğün (öğüne özel yasaklar için); ara öğünde tanımsızdır.
     let activeSlot: Slot | undefined;
+    // Günün öğünlerinde seçilen çorba / garnitür (öbür öğünle aynı türü seçmemek için).
+    const chosenToday: Partial<Record<Slot, Partial<Record<'soup' | 'sideDish', FoodItem>>>> = {};
     const choose = (
       candidates: FoodItem[],
       blocked?: (item: FoodItem) => boolean,
@@ -548,21 +550,30 @@ export function scheduleMonth(input: ScheduleInput): ScheduleResult {
         rotation.mark(main.id, date);
         recordMain(date, main);
       }
-      // Eşlikçiler: ana yemekle aynı bileşeni taşımasın; bakliyat gününde bakliyatlı çorba / pilav seçilmesin.
+      // Eşlikçiler (tercih, yasak değil): aynı öğünde adı benzeyen yemek olmasın (iki salata, mercimek köftesi + mercimek çorbası…),
+      // günün öbür öğünündeki çorba / garnitürle aynı tür olmasın (iki pirinç pilavı, iki makarna), bakliyat gününde bakliyatlı çorba / pilav seçilmesin.
       const legumeDay = plan.get(`${date}|lunch`) === 'bakliyat' || plan.get(`${date}|dinner`) === 'bakliyat' || main?.group === 'bakliyat';
-      const companionTiers: ((i: FoodItem) => boolean)[] = main
-        ? [
-            (i) => !areSimilar(i, main) && !(legumeDay && isLegumeDish(i)),
-            (i) => !areSimilar(i, main),
-          ]
-        : [];
+      const mealPicked: FoodItem[] = main ? [main] : [];
+      const otherSlot: Slot = slot === 'lunch' ? 'dinner' : 'lunch';
+      chosenToday[slot] = {};
+      const notSimilarTo = (list: (FoodItem | undefined)[]) => (i: FoodItem) => !list.some((x) => x && areSimilar(i, x));
+      const notLegumeOnLegumeDay = (i: FoodItem) => !(legumeDay && isLegumeDish(i));
       COURSES.filter(([field]) => field !== 'mainCourse').forEach(([field, cat]) => {
+        const sameMeal = notSimilarTo(mealPicked);
+        const otherMeal = notSimilarTo(field === 'soup' || field === 'sideDish' ? [chosenToday[otherSlot]?.[field]] : []);
+        const companionTiers = [
+          (i: FoodItem) => sameMeal(i) && otherMeal(i) && notLegumeOnLegumeDay(i),
+          (i: FoodItem) => sameMeal(i) && notLegumeOnLegumeDay(i),
+          sameMeal,
+        ];
         const chosen = choose(pool(cat), blocked, companionTiers);
         if (chosen && main && blocked?.(chosen)) bannedPicked.add(`${main.name} → ${chosen.name}`);
         if (chosen) {
           menu[slot][field] = chosen.id;
           usedToday.add(chosen.id);
           rotation.mark(chosen.id, date);
+          mealPicked.push(chosen);
+          if (field === 'soup' || field === 'sideDish') chosenToday[slot]![field] = chosen;
         }
       });
     });

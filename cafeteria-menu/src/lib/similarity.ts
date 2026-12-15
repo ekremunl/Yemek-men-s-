@@ -13,6 +13,9 @@ const SHORT_KEYWORDS = ['sote'];
  */
 const IGNORED_STEMS = new Set(['tavuk', 'dana', 'kuzu', 'hindi', 'kıyma', 'ızgar', 'fırın', 'pilic', 'piliç', 'kebap', 'kebab']);
 
+/** Genel sözcük sayılıp benzerlikte yok sayılan ama öğün içinde tekrar etmemesi gereken tür sözcükleri. */
+const TYPE_WORDS = ['salata', 'pilav', 'makarna'];
+
 const lower = (text: string) => text.toLocaleLowerCase('tr-TR');
 
 /** Yemeğin ayırt edici anahtarları (ad kökleri + varsa baskın bileşenler). */
@@ -20,6 +23,8 @@ export function dishKeys(item: Pick<FoodItem, 'name' | 'mainIngredients'>): Set<
   const keys = new Set<string>(nameStems(item.name).filter((k) => !IGNORED_STEMS.has(k)));
   const words = lower(item.name).split(/[^a-zçğıöşüâîû]+/);
   SHORT_KEYWORDS.forEach((k) => words.includes(k) && keys.add(k));
+  // Garnitür türü: "Mevsim Salata" ile "Salata", "Sade Pirinç Pilavı" ile "Mısırlı Pilav", "Makarna" ile "Salçalı Makarna" aynı tür sayılır.
+  TYPE_WORDS.forEach((t) => words.some((w) => w.startsWith(t)) && keys.add(`tür:${t}`));
   (item.mainIngredients ?? []).forEach((ing) => nameStems(ing).filter((k) => !IGNORED_STEMS.has(k)).forEach((k) => keys.add(k)));
   return keys;
 }
@@ -42,5 +47,6 @@ const LEGUME_NAME = /fasulye|nohut|mercimek|barbunya|bakla|bezelye|börülce/;
 export function isLegumeDish(item: Pick<FoodItem, 'name' | 'tags' | 'group'>): boolean {
   if (item.group === 'bakliyat') return true;
   if (item.tags?.includes('legume')) return true;
-  return !item.tags?.length && LEGUME_NAME.test(lower(item.name)) && !/taze fasulye/.test(lower(item.name));
+  // Etiket eksik olabilir (ör. "Nohutlu Pilav" yalnız "pilav" etiketli): ada her zaman bakılır. Taze fasulye bakliyat sayılmaz.
+  return LEGUME_NAME.test(lower(item.name)) && !/taze fasulye/.test(lower(item.name));
 }

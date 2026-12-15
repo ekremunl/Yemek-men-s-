@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { scheduleMonth, banReason, mondayOf, MAX_LEGUME_PER_WEEK } from './scheduler';
 import { SEED_DATA } from './seedData';
 import { DEFAULT_PLAN_SETTINGS, MAIN_GROUPS, normalizePlanSettings } from '@/types';
-import type { DailyMenu, MainGroup, PlanSettings } from '@/types';
+import type { DailyMenu, FoodItem, MainGroup, PlanSettings } from '@/types';
+import { areSimilar, isLegumeDish } from './similarity';
 
 const byId = new Map(SEED_DATA.map((i) => [i.id, i]));
 const groupOf = (id: string | null) => byId.get(id as string)?.group as MainGroup;
@@ -274,6 +275,46 @@ assert.ok(A.menus.some((m) => groupOf(m.lunch.mainCourse) === 'diger' || groupOf
   const implicit = scheduleMonth({ items: pool, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {} }, seed: 3 });
   const explicit = scheduleMonth({ items: pool, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {}, variety: 'balanced' }, seed: 3 });
   assert.deepEqual(implicit.menus, explicit.menus);
+}
+
+// 9) Öğün / gün içi çeşitlilik: aynı gün aynı tür garnitür yok, aynı öğünde iki salata yok, bakliyat gününde "Nohutlu Pilav" yok.
+{
+  assert.ok(areSimilar({ id: 'a', name: 'Mevsim Salata', category: 'sideDishes' }, { id: 'b', name: 'Salata', category: 'complements' }));
+  assert.ok(areSimilar({ id: 'a', name: 'Sade Pirinç Pilavı', category: 'sideDishes' }, { id: 'b', name: 'Mısırlı Pilav', category: 'sideDishes' }));
+  assert.ok(areSimilar({ id: 'a', name: 'Makarna', category: 'sideDishes' }, { id: 'b', name: 'Salçalı Makarna', category: 'sideDishes' }));
+  assert.ok(!areSimilar({ id: 'a', name: 'Makarna', category: 'sideDishes' }, { id: 'b', name: 'Bulgur Pilavı', category: 'sideDishes' }));
+  assert.ok(isLegumeDish({ name: 'Nohutlu Pilav', tags: ['rice'] }), 'etiketi olsa da ada bakılır');
+  assert.ok(!isLegumeDish({ name: 'Etli Taze Fasulye', tags: [] }), 'taze fasulye bakliyat sayılmaz');
+
+  const mk = (name: string, category: FoodItem['category'], group?: MainGroup): FoodItem => ({ id: `${category}:${name}`, name, category, group, tags: category === 'sideDishes' ? ['rice'] : undefined });
+  const mains: Record<MainGroup, string[]> = {
+    bakliyat: ['Nohut Yemeği', 'Barbunya Yemeği', 'Yeşil Mercimek Yemeği', 'Kuru Fasulye'],
+    et: ['Tas Kebabı', 'Gulaş', 'Orman Kebabı', 'Et Sote', 'Macar Kebabı', 'Hünkar Beğendi'],
+    tavuk: ['Tavuk Döner', 'Tavuk Tantuni', 'Fırın Tavuk', 'Tavuk Nugget', 'Köri Soslu Tavuk', 'Piliç Kroket'],
+    etli_sebze: ['Etli Türlü', 'Etli Bezelye', 'Etli Patates', 'Etli Taze Fasulye'],
+    diger: ['Mantı', 'Karnabahar Graten', 'Sebze Graten', 'Patates Oturtma'],
+  };
+  const poolV = [
+    ...MAIN_GROUPS.flatMap((g) => mains[g].map((n) => mk(n, 'mainCourses', g))),
+    ...['Yayla Çorbası', 'Tarhana Çorbası', 'Mercimek Çorbası', 'Ezogelin Çorbası', 'Düğün Çorbası', 'Yarma Çorbası'].map((n) => mk(n, 'soups')),
+    ...['Makarna', 'Salçalı Makarna', 'Mevsim Salata', 'Sade Pirinç Pilavı', 'Şehriyeli Pirinç Pilavı', 'Mısırlı Pilav', 'Bulgur Pilavı', 'Nohutlu Pilav'].map((n) => mk(n, 'sideDishes')),
+    ...['Yoğurt', 'Ayran', 'Salata', 'Turşu'].map((n) => mk(n, 'complements')),
+    ...['Revani', 'Kek'].map((n) => mk(n, 'snacks')),
+  ];
+  const idMap = new Map(poolV.map((i) => [i.id, i]));
+  const nameOf = (id: string | null) => idMap.get(id as string)?.name ?? '';
+  const kind = (n: string) => (/makarna/i.test(n) ? 'makarna' : /pirinç/i.test(n) ? 'pirinç' : /bulgur/i.test(n) ? 'bulgur' : /pilav/i.test(n) ? 'pilav' : n);
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const R = scheduleMonth({ items: poolV, year: 2027, month: 0, existingMenus: [], settings: { dayBans: {} }, seed });
+    R.menus.forEach((m) => {
+      assert.notEqual(kind(nameOf(m.lunch.sideDish)), kind(nameOf(m.dinner.sideDish)), `seed ${seed} ${m.date}: aynı gün aynı tür garnitür`);
+      (['lunch', 'dinner'] as const).forEach((slot) =>
+        assert.ok(!(/salata/i.test(nameOf(m[slot].sideDish)) && /salata/i.test(nameOf(m[slot].complement))), `seed ${seed} ${m.date} ${slot}: çift salata`)
+      );
+      const legumeDay = [m.lunch.mainCourse, m.dinner.mainCourse].some((id) => idMap.get(id as string)?.group === 'bakliyat');
+      if (legumeDay) assert.ok(!/nohut/i.test(nameOf(m.lunch.sideDish) + nameOf(m.dinner.sideDish)), `seed ${seed} ${m.date}: bakliyat gününde nohutlu pilav`);
+    });
+  }
 }
 
 console.log('zamanlayıcı testleri geçti');
